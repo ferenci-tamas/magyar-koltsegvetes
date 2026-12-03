@@ -1,0 +1,591 @@
+// The parts of the charts of the countries, of country_chart(),
+// country_lines_chart(), country_heatmap(), country_stack_chart() and
+// country_waterfall_chart() in charts.R: their bars, lines, cells and columns
+// (countryBars, countryLines, countryHeatmap, countryStacks, countryWaterfall).
+// Each is the render hook of the function of charts.R that it's named after
+// (add_country_bars() and so on), which describes what it does: htmlwidgets
+// calls it with the chart's element `el`, its data `x`, and the hook's `data`.
+// countryLines and countryHeatmap share what they have in common (countryYears)
+
+// The render hook of add_country_bars()
+kiadas.countryBars = function(el, x, data) {
+  var chart = echarts.getInstanceByDom(el);
+  var main = document.getElementById(data.mainId);
+  var sub = document.getElementById(data.subId);
+  var choice = data.columnId && document.getElementById(data.columnId);
+  var slider = document.getElementById(data.yearId);
+  // The chosen year, the years offered, and whether the bars have been drawn at
+  // first (after which a new year means that the controls changed it)
+  var year = data.year, offered = [], ready = false;
+
+  // The label of the chosen category
+  function category() { return sub.value === 'Összesen' ? main.value : sub.value; }
+  function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
+  // The values of the chosen category in the chosen column, by year
+  function values() {
+    return kiadas.json(data.valuesId)[category()][column()];
+  }
+
+  // After hiding the tooltip (see kiadas.hideTip())
+  slider.addEventListener('input', function() {
+    if (ready) kiadas.hideTip(chart);
+    year = kiadas.chosenYear(slider, offered);
+    var bars = [];
+    values()[year].forEach(function(value, i) {
+      if (value != null) bars.push({ name: data.countries[i], value: value });
+    });
+    bars.sort(function(a, b) {
+      return b.value - a.value || a.name.localeCompare(b.name, 'hu');
+    });
+    chart.setOption({
+      xAxis: { data: bars.map(function(bar) { return bar.name; }) },
+      yAxis: { name: data.axisNames[column()] },
+      series: [{
+        name: data.names[category()] + ', ' + year,
+        data: bars.map(function(bar) {
+          return {
+            name: bar.name, value: [bar.name, bar.value],
+            itemStyle: bar.name === data.highlight ? { color: '#ff994d' } :
+              data.groups.includes(bar.name) ? { color: '#999999' } : {}
+          };
+        })
+      }]
+    });
+  });
+
+  // Offers the years with a value for the chosen category in the chosen column,
+  // at the chosen year or, if it isn't among them, at the nearest one. (As the
+  // keys of an object, the years come in ascending order)
+  function offer() {
+    var byYear = values();
+    offered = Object.keys(byYear).filter(function(y) {
+      return byYear[y].some(function(value) { return value != null; });
+    });
+    kiadas.offerYears(slider, offered, year);
+    slider.dispatchEvent(new Event('input'));
+  }
+  // The subgroup dropdown also changes whenever the main group does (see
+  // country_filters())
+  sub.addEventListener('change', offer);
+  if (choice) choice.addEventListener('change', offer);
+  offer();
+  ready = true;
+};
+
+// What the render hooks of the charts of the countries over the years share, those
+// of add_country_lines() and add_country_heatmap(), which call this with the chart's
+// element `el`, the hook's `data` (see add_country_years() in charts.R, which
+// describes what it does), and `draw`, which draws the values: at first, and again
+// whenever the controls change what the chart shows, after hiding the tooltip (see
+// kiadas.hideTip()). `draw` gets what to draw: `years`, those with a value for any
+// country (as the keys of an object, they come in ascending order); values(i), the
+// values of the country at the position i among the countries of the data in each of
+// those years (null where it has none), compared with its value in the year they're
+// compared with, while they're compared (`compared`: see kiadas.comparison() in
+// js/kiadas.js); `column`, the column chosen; and `d`, the data as they are for what
+// the chart shows (see kiadas.modeData(), which the other parts of the chart use,
+// once this has told them what it shows)
+kiadas.countryYears = function(el, data, draw) {
+  var chart = echarts.getInstanceByDom(el);
+  var main = document.getElementById(data.mainId);
+  var sub = document.getElementById(data.subId);
+  var choice = data.columnId && document.getElementById(data.columnId);
+  // The values of the chosen category in the chosen column, by year, and the years
+  // of the x axis
+  var byYear = {}, years = [];
+  // In a chart that switches, the comparison of the values with the base year,
+  // chosen with its slider among the years of the x axis, or with the previous
+  // year, as its radio buttons choose, which draws them again whenever that
+  // changes (see kiadas.comparison() in js/kiadas.js)
+  var comparison = kiadas.comparison(chart, data, null, redraw);
+
+  // As in add_country_bars()
+  function category() { return sub.value === 'Összesen' ? main.value : sub.value; }
+  function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
+
+  // The data as they are for what the chart shows (see kiadas.modeData())
+  function current() {
+    var differing = data.modes && data.modes[comparison.display()];
+    return differing ? Object.assign({}, data, differing) : data;
+  }
+
+  // Draws the values, and in a chart that switches, tells the other parts of the
+  // chart what it shows, which they follow: its title, its description for screen
+  // readers and its data files
+  function redraw() {
+    var compare = comparison.comparer();
+    draw({
+      years: years, column: column(), compared: !!compare, d: current(),
+      values: function(i) {
+        function valueIn(y) { return byYear[y] ? byYear[y][i] : null; }
+        return years.map(function(y) {
+          return compare ? compare(y, byYear[y][i], valueIn) : byYear[y][i];
+        });
+      }
+    });
+    if (data.modes) {
+      kiadas.showView(el, {
+        display: comparison.display(), baseYear: comparison.baseYear()
+      });
+    }
+  }
+
+  // Takes the values of the chosen category in the chosen column, offers their
+  // years on the slider of the base year, if any, and draws them
+  function update() {
+    byYear = kiadas.json(data.valuesId)[category()][column()];
+    years = Object.keys(byYear).filter(function(y) {
+      return byYear[y].some(function(value) { return value != null; });
+    });
+    comparison.offer(years);
+    redraw();
+  }
+  // The subgroup dropdown also changes whenever the main group does (see
+  // country_filters()). After hiding the tooltip (see kiadas.hideTip())
+  function change() {
+    kiadas.hideTip(chart);
+    update();
+  }
+  sub.addEventListener('change', change);
+  if (choice) choice.addEventListener('change', change);
+  update();
+
+  // In a chart that switches, the values compared have their own unit and
+  // decimals in the tooltip (see kiadas.modeTooltip())
+  if (data.modes) {
+    var format = chart.getOption().tooltip[0].formatter;
+    chart.setOption({ tooltip: { formatter: kiadas.modeTooltip(format, current) } });
+  }
+};
+
+// The render hook of add_country_lines()
+kiadas.countryLines = function(el, x, data) {
+  var chart = echarts.getInstanceByDom(el);
+  // The end of the y axis of the values, if any (see percent_axis_max() in
+  // charts.R), which doesn't apply to comparing them
+  var axisMax = chart.getOption().yAxis[0].max;
+
+  // The lines of the countries (see kiadas.countryYears()), with null where one has
+  // no value, which ECharts leaves a gap for
+  kiadas.countryYears(el, data, function(shown) {
+    var yAxis = { name: shown.d.axisNames[shown.column] };
+    if (data.modes) {
+      // The ratios needn't include 0, as they're compared with 1
+      yAxis.scale = !!shown.d.scale;
+      if (axisMax) yAxis.max = shown.compared ? null : axisMax;
+    }
+    chart.setOption({
+      xAxis: { data: shown.years },
+      yAxis: yAxis,
+      series: data.positions.map(function(i) {
+        var values = shown.values(i);
+        return { data: shown.years.map(function(y, j) { return [y, values[j]]; }) };
+      })
+    });
+  });
+
+  // The colours of the lines shown, by name (see add_country_lines()): given out
+  // at once, and whenever a line is switched on or off in the legend. `selected`
+  // is ECharts' map of the names switched on (true) and off (false) in the legend,
+  // in which a name that's missing is on
+  var colors = {};
+  function recolor(selected) {
+    var on = data.countries.filter(function(name) { return selected[name] !== false; });
+    Object.keys(colors).forEach(function(name) {
+      if (on.indexOf(name) < 0) delete colors[name];
+    });
+    on.forEach(function(name) {
+      if (colors[name]) return;
+      var used = Object.values(colors);
+      colors[name] = name === data.highlight ? data.highlightColor :
+        data.palette.find(function(color) { return used.indexOf(color) < 0; }) ||
+        data.palette[used.length % data.palette.length];
+    });
+    chart.setOption({
+      series: data.countries.map(function(name) {
+        return colors[name] ? { color: colors[name] } : {};
+      })
+    });
+  }
+  recolor(chart.getOption().legend[0].selected || {});
+  chart.on('legendselectchanged', function(e) { recolor(e.selected); });
+};
+
+// The render hook of add_country_heatmap()
+kiadas.countryHeatmap = function(el, x, data) {
+  var chart = echarts.getInstanceByDom(el);
+  // The colour scale (see add_country_heatmap()), which this draws with the ticks
+  // it's given (see kiadas.colorScale() in js/kiadas.js)
+  var drawScale = kiadas.colorScale(chart, data.scale);
+
+  // The cells of the countries (see kiadas.countryYears()), row by row, so that the
+  // data files and the description list the rows in their order (see
+  // add_download_menu()), but none where a country has no value, coloured by the
+  // values themselves, up to the largest tick there may be, if any, or by the
+  // comparisons (see add_country_heatmap())
+  kiadas.countryYears(el, data, function(shown) {
+    var cells = [];
+    data.countries.forEach(function(name, r) {
+      var row = shown.values(data.positions[r]);
+      shown.years.forEach(function(year, j) {
+        if (row[j] != null) cells.push({ yearchr: year, country: name, value: row[j] });
+      });
+    });
+    var values = cells.map(function(cell) { return cell.value; });
+    var coloring = shown.compared ?
+      kiadas.divergingColoring(values, data.divergingColors, shown.d.ratioScale,
+                               (shown.d.linear || []).indexOf(shown.column) >= 0) :
+      kiadas.sequentialColoring(values, data.colors, data.scaleMax);
+    chart.setOption({
+      dataset: { source: cells },
+      xAxis: { data: shown.years },
+      yAxis: { name: shown.d.axisNames[shown.column] },
+      visualMap: { pieces: coloring.pieces }
+    });
+    drawScale(coloring.ticks, false, shown.compared ? data.divergingStops : undefined);
+  });
+};
+
+// The render hook of add_country_stacks()
+kiadas.countryStacks = function(el, x, data) {
+  var chart = echarts.getInstanceByDom(el);
+  var main = document.getElementById(data.mainId);
+  var choice = data.columnId && document.getElementById(data.columnId);
+  var slider = document.getElementById(data.yearId);
+  var option = chart.getOption();
+  // The chosen year, the years offered, the names of the countries with a
+  // column, whether each country is switched on in the legend (by name), and
+  // whether the columns have been drawn at first (after which a new year means
+  // that the controls or the legend changed it)
+  var year = data.year, offered = [], drawn = [], on = {}, ready = false;
+  var selected = option.legend[1].selected || {};
+  data.countries.forEach(function(name) { on[name] = selected[name] !== false; });
+
+  // The labels of the parts of the chosen whole, from the bottom of the stack up
+  function parts() { return data.parts[main.value] || []; }
+  function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
+  // The values of each of the parts in the chosen column, by year
+  function values() {
+    var all = kiadas.json(data.valuesId);
+    return parts().map(function(label) { return all[label][column()]; });
+  }
+
+  // 90 (vertical) if the widest of the names `names` (in bold, as that of the
+  // highlighted country is) wouldn't fit in a column with 8px to spare, else 0.
+  // The plot takes up 75% of the width of the chart, between the default
+  // margins of the grid (15% on the left, 10% on the right)
+  var context = document.createElement('canvas').getContext('2d');
+  context.font = 'bold 12px ' + option.textStyle.fontFamily;
+  function rotation(names) {
+    var widest = Math.max.apply(null, names.map(function(name) {
+      return context.measureText(name).width;
+    }).concat(0));
+    return widest + 8 > 0.75 * el.clientWidth / names.length ? 90 : 0;
+  }
+
+  // Draws the columns of the chosen year (see add_country_stacks())
+  function draw() {
+    var labels = parts(), byPart = values(), at = {}, shown = [];
+    labels.forEach(function(label, k) { at[label] = k; });
+    data.countries.forEach(function(name, j) {
+      var i = data.positions[j];
+      var has = byPart.some(function(byYear) {
+        return byYear[year] && byYear[year][i] != null;
+      });
+      if (on[name] && has) shown.push({ name: name, position: i });
+    });
+    drawn = shown.map(function(country) { return country.name; });
+    chart.setOption({
+      xAxis: { data: drawn, axisLabel: { rotate: rotation(drawn) } },
+      yAxis: { name: data.axisNames[column()] },
+      legend: [{ data: labels.slice().reverse() }],
+      // Those of the parts (the series of the countries come after them)
+      series: data.labels.map(function(label) {
+        var k = at[label];
+        if (k === undefined) return { data: [] };
+        var byYear = byPart[k][year] || [];
+        return {
+          color: data.palette[k % data.palette.length],
+          data: shown.map(function(country) {
+            var value = byYear[country.position];
+            return { name: country.name,
+                     value: [country.name, value == null ? null : value] };
+          })
+        };
+      })
+    });
+  }
+
+  // After hiding the tooltip (see kiadas.hideTip())
+  slider.addEventListener('input', function() {
+    if (ready) kiadas.hideTip(chart);
+    year = kiadas.chosenYear(slider, offered);
+    draw();
+  });
+
+  // Offers the years with a value for a part of the chosen whole in the chosen
+  // column for a country switched on (or, if none is, for any country), at the
+  // chosen year or, if it isn't among them, at the nearest one. (As the keys of
+  // an object, the years come in ascending order)
+  function offer() {
+    var byPart = values();
+    function covered(positions) {
+      var has = {};
+      byPart.forEach(function(byYear) {
+        Object.keys(byYear).forEach(function(y) {
+          if (positions.some(function(i) { return byYear[y][i] != null; })) {
+            has[y] = true;
+          }
+        });
+      });
+      return Object.keys(has);
+    }
+    offered = covered(data.positions.filter(function(_, j) {
+      return on[data.countries[j]];
+    }));
+    if (!offered.length) offered = covered(data.positions);
+    kiadas.offerYears(slider, offered, year);
+    slider.dispatchEvent(new Event('input'));
+  }
+  // The radio buttons follow the dropdown (see country_filters())
+  main.addEventListener('change', offer);
+  if (choice) choice.addEventListener('change', offer);
+  // Whenever a country is switched on or off in the legend, by a click or by an
+  // action of any kind, each of which has an event of its own (the parts' names
+  // switch their parts on and off by themselves)
+  ['legendselectchanged', 'legendselected', 'legendunselected', 'legendselectall',
+   'legendinverseselect'].forEach(function(type) {
+    chart.on(type, function(e) {
+      var changed = false;
+      data.countries.forEach(function(name) {
+        var now = e.selected[name] !== false;
+        if (now !== on[name]) {
+          on[name] = now;
+          changed = true;
+        }
+      });
+      if (changed) offer();
+    });
+  });
+  // The names of the countries fit in a new width differently
+  window.addEventListener('resize', function() {
+    chart.setOption({ xAxis: { axisLabel: { rotate: rotation(drawn) } } });
+  });
+  offer();
+  ready = true;
+
+  var format = kiadas.numberFormat(data.digits);
+  chart.setOption({
+    tooltip: {
+      formatter: function(p) {
+        if (p.value == null || p.value[1] == null) return '';
+        return p.name + ', ' + year + '<br>' + p.marker + ' ' + p.seriesName +
+          ': <b style="white-space: nowrap">' + format.format(p.value[1]) +
+          data.unit + '</b>';
+      }
+    }
+  });
+};
+
+// The render hook of add_country_waterfall()
+kiadas.countryWaterfall = function(el, x, data) {
+  var chart = echarts.getInstanceByDom(el);
+  var from = document.getElementById(data.fromId);
+  var to = document.getElementById(data.toId);
+  var choice = data.columnId && document.getElementById(data.columnId);
+  var slider = document.getElementById(data.yearId);
+  var option = chart.getOption();
+  // The chosen year, the years offered, the names of the two countries drawn, what
+  // each column drawn shows (see draw()), and whether the columns have been drawn
+  // at first (after which a new year means that the controls changed it)
+  var year = data.year, offered = [], names = [], drawn = [], ready = false;
+
+  function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
+  // The values of each main group in the chosen column, by year
+  function values() {
+    var all = kiadas.json(data.valuesId);
+    return data.parts.map(function(label) { return all[label][column()]; });
+  }
+  // The positions of the two chosen countries among the countries of `data`
+  function positions() {
+    return [from, to].map(function(select) {
+      return data.countries.indexOf(select.value);
+    });
+  }
+
+  // A function that formats a value (with `key` 'value') or a difference of two
+  // ('difference', with its sign), with at most data.digits decimals (see
+  // kiadas.numberFormat()), followed by its unit
+  function formatter(key) {
+    var format = kiadas.numberFormat(data.digits, key === 'difference');
+    return function(v) { return format.format(v) + data.suffixes[key]; };
+  }
+  var value = formatter('value'), difference = formatter('difference');
+
+  // The labels of the columns (see add_country_waterfall()): a name broken into
+  // lines up to 150px long, in the font of the labels, at most `count` of them, the
+  // last one with all the words left (which ECharts cuts short, with an ellipsis,
+  // as the labels are at most that long). As many lines as fit beside each other
+  // in a column, 15px each, 4px apart from those of the next column (so that
+  // ECharts hides none), but at least one and at most three. The plot takes up 75%
+  // of the width of the chart, as in add_country_stacks()
+  var context = document.createElement('canvas').getContext('2d');
+  context.font = '12px ' + option.textStyle.fontFamily;
+  function labels() {
+    var room = 0.75 * el.clientWidth / (data.parts.length + 1);
+    var count = Math.max(1, Math.min(3, Math.floor((room - 4) / 15)));
+    return {
+      width: 150, overflow: 'truncate', lineHeight: 15,
+      formatter: function(name) {
+        return name.split(' ').reduce(function(lines, word) {
+          var last = lines[lines.length - 1];
+          if (last != null && (lines.length === count ||
+                               context.measureText(last + ' ' + word).width <= 150)) {
+            lines[lines.length - 1] = last + ' ' + word;
+          } else {
+            lines.push(word);
+          }
+          return lines;
+        }, []).join('\n');
+      }
+    };
+  }
+
+  // The colour of the column `c` (see draw())
+  function color(c) {
+    if (c.total) return data.colors.total;
+    return c.end < c.start ? data.colors.down : data.colors.up;
+  }
+
+  // The name of a column of the data files, `name`, followed by the unit of
+  // `key` (as in formatter()), if any
+  function header(name, key) {
+    return name + (data.units[key] ? ' [' + data.units[key] + ']' : '');
+  }
+  // A difference of values for the data files, without the error of floating-point
+  // arithmetic, which the files would show where it doesn't cancel out (as in the
+  // difference of two sums close to 100), as the values have far fewer decimals
+  // (see country_data() in charts.R)
+  function exact(v) { return Number(v.toFixed(10)); }
+
+  // Draws the columns of the two chosen countries in the chosen year (see
+  // add_country_waterfall()), or none if a value is missing, and tells the other
+  // parts of the chart what they show (see kiadas.showView()): the rows of its data
+  // files, the header first (`table`), and the description of its values for
+  // screen readers (`described`). Each column drawn has its `name`, the `values` of
+  // the two countries, their difference (`change`, the second one less the first
+  // one), and where it starts and ends (`start` and `end`); the last one is that of
+  // their whole spending (with `total`)
+  function draw() {
+    var byPart = values(), at = positions();
+    names = [from.value, to.value];
+    var rows = data.parts.map(function(label, k) {
+      var byYear = byPart[k][year] || [];
+      return { name: data.names[k], values: at.map(function(i) { return byYear[i]; }) };
+    });
+    var complete = rows.every(function(row) {
+      return row.values.every(function(v) { return v != null; });
+    });
+    var table = [['Kategória', header(names[0], 'value'), header(names[1], 'value'),
+                  header('Eltérés', 'difference')]];
+    var described = [];
+    drawn = [];
+    if (complete) {
+      // The steps, from 0
+      var level = 0;
+      rows.forEach(function(row) {
+        var change = row.values[1] - row.values[0];
+        drawn.push({ name: row.name, values: row.values, change: change, start: level,
+                     end: level + change });
+        level += change;
+      });
+      // The whole spending of each country, the sum of its main groups, to 5
+      // significant digits, as that's how exact a sum of 10 values to 6 is (see
+      // country_data() in charts.R): so relative to the total spending, it's 100,
+      // and the two differ by 0, not by the errors of rounding
+      var wholes = [0, 1].map(function(j) {
+        var sum = rows.reduce(function(sum, row) { return sum + row.values[j]; }, 0);
+        return Number(sum.toPrecision(5));
+      });
+      var net = exact(wholes[1] - wholes[0]);
+      // The steps end there, rather than as far from it as the errors of rounding
+      // add up to (which would extend the axis below 0 for a hair, relative to the
+      // total spending)
+      drawn[drawn.length - 1].end = net;
+      drawn.push({ name: 'Összesen', total: true, values: wholes, change: net, start: 0,
+                   end: net });
+      drawn.forEach(function(c) {
+        table.push([c.name, c.values[0], c.values[1], exact(c.change)]);
+        described.push(c.name + ': ' + names[0] + ' ' + value(c.values[0]) + ', ' +
+                       names[1] + ' ' + value(c.values[1]) + ', eltérés ' +
+                       difference(c.change));
+      });
+    }
+    chart.setOption({
+      xAxis: { data: drawn.map(function(c) { return c.name; }), axisLabel: labels() },
+      yAxis: { name: data.axisNames[column()] },
+      // In the order of the series (see country_waterfall_chart()): the line
+      // through the ends of the columns, their bases, and the columns
+      series: [
+        { data: drawn.map(function(c) { return c.end; }) },
+        { data: drawn.map(function(c) { return c.start; }) },
+        {
+          data: drawn.map(function(c) {
+            return { value: c.end - c.start, itemStyle: { color: color(c) } };
+          })
+        }
+      ]
+    });
+    kiadas.showView(el, { table: table, described: described });
+  }
+
+  // After hiding the tooltip (see kiadas.hideTip())
+  slider.addEventListener('input', function() {
+    if (ready) kiadas.hideTip(chart);
+    year = kiadas.chosenYear(slider, offered);
+    draw();
+  });
+
+  // Offers the years with a value for every main group for both chosen countries
+  // in the chosen column (or, if there are none, the chosen year alone), at the
+  // chosen year or, if it isn't among them, at the nearest one. (As the keys of an
+  // object, the years come in ascending order)
+  function offer() {
+    var byPart = values(), at = positions();
+    offered = Object.keys(byPart[0]).filter(function(y) {
+      return byPart.every(function(byYear) {
+        return byYear[y] && at.every(function(i) { return byYear[y][i] != null; });
+      });
+    });
+    if (!offered.length) offered = [year];
+    kiadas.offerYears(slider, offered, year);
+    slider.dispatchEvent(new Event('input'));
+  }
+  from.addEventListener('change', offer);
+  to.addEventListener('change', offer);
+  if (choice) choice.addEventListener('change', offer);
+  // The names of the main groups fit in a new width differently
+  window.addEventListener('resize', function() {
+    chart.setOption({ xAxis: { axisLabel: labels() } });
+  });
+  offer();
+  ready = true;
+
+  // The hovered column (see add_country_waterfall())
+  function bold(text) { return '<b style="white-space: nowrap">' + text + '</b>'; }
+  chart.setOption({
+    tooltip: {
+      formatter: function(params) {
+        var p = [].concat(params).find(function(p) { return p.seriesId === 'column'; });
+        var c = p && drawn[p.dataIndex];
+        if (!c) return '';
+        return [
+          p.marker + ' ' + c.name + ', ' + year,
+          names[0] + ': ' + bold(value(c.values[0])),
+          names[1] + ': ' + bold(value(c.values[1])),
+          'Eltérés: ' + bold(difference(c.change))
+        ].join('<br>');
+      }
+    }
+  });
+};

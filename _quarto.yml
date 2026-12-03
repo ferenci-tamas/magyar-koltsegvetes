@@ -1,0 +1,69 @@
+project:
+  type: book
+  output-dir: docs
+  
+execute:
+  echo: false
+  
+lang: hu-HU
+language: _language-hu.yml
+
+filters:
+  - pandoc-quotes.lua
+
+book:
+  title: "A költségvetés kiadásai: mire és mennyit költ a magyar állam?"
+  author:
+    - name:
+        given: Tamás
+        family: Ferenci
+        literal: Ferenci Tamás
+      url: https://www.medstat.hu/
+  # Ugyanaz kell legyen, mint a fenti cím, ha bármelyik változik, kézzel át kell
+  # írni a másikat
+  sidebar:
+    title: "A költségvetés kiadásai: mire és mennyit költ a magyar állam?<br>[Ferenci Tamás]{.fs-6 .text-body-secondary}"
+    footer: "[medstat.hu](https://www.medstat.hu/)"
+  date: today
+  date-format: "YYYY. MMMM D."
+  sharing: [twitter, facebook, linkedin]
+  favicon: favicon.svg
+  image: sharing.png
+  image-alt: "Példaábra az oldalról: a magyar egészségügyi kiadások milliárd forintban, 1995–2027"
+  open-graph:
+    image: sharing.png
+    image-alt: "Példaábra az oldalról: a magyar egészségügyi kiadások milliárd forintban, 1995–2027"
+    image-width: 1200
+    image-height: 630
+    locale: hu-HU
+  twitter-card:
+    image: sharing.png
+    image-alt: "Példaábra az oldalról: a magyar egészségügyi kiadások milliárd forintban, 1995–2027"
+  site-url: "https://ferenci-tamas.github.io/magyar-koltsegvetes/"
+  description: "Mennyit költ a magyar állam egészségügyre, oktatásra, nyugdíjra? Sokat? Keveset? Többet, mint régen? Ez az oldal az ilyen kérdések vizsgálatához ad segítséget."
+  chapters:
+    - index.qmd
+    - adatforras.qmd
+    - kiadas.qmd
+    - fuggelek.qmd
+
+format:
+  html:
+    theme: cosmo
+    html-math-method: mathml
+    include-after-body:
+      text: |
+        <script type="text/javascript">
+        var sc_project=13379049; 
+        var sc_invisible=1; 
+        var sc_security="77075141"; 
+        </script>
+        <script type="text/javascript"
+        src="https://www.statcounter.com/counter/counter.js"
+        async></script>
+        <noscript><div class="statcounter"><a title="látogató
+        számláló" href="https://www.statcounter.hu/"
+        target="_blank"><img class="statcounter"
+        src="https://c.statcounter.com/13379049/0/77075141/1/"
+        alt="látogató számláló"
+        referrerPolicy="no-referrer-when-downgrade"></a></div></noscript>
