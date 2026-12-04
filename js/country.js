@@ -491,13 +491,21 @@ kiadas.countryWaterfall = function(el, x, data) {
     var described = [];
     drawn = [];
     if (complete) {
-      // The steps, from 0
-      var level = 0;
+      // The steps, from 0, in decreasing order: from the largest step up to the
+      // largest step down. Sorted by the differences as the data files have them (see
+      // exact()), so that the equal ones stay in the order of the codes of their main
+      // groups, as `rows` has them (sort() keeps the order of equal elements), rather
+      // than in that of the errors of floating-point arithmetic
       rows.forEach(function(row) {
-        var change = row.values[1] - row.values[0];
-        drawn.push({ name: row.name, values: row.values, change: change, start: level,
-                     end: level + change });
-        level += change;
+        drawn.push({ name: row.name, values: row.values,
+                     change: row.values[1] - row.values[0] });
+      });
+      drawn.sort(function(a, b) { return exact(b.change) - exact(a.change); });
+      var level = 0;
+      drawn.forEach(function(c) {
+        c.start = level;
+        c.end = level + c.change;
+        level = c.end;
       });
       // The whole spending of each country, the sum of its main groups, to 5
       // significant digits, as that's how exact a sum of 10 values to 6 is (see

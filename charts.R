@@ -2809,13 +2809,15 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
 # total spending, the country chosen with the second dropdown ("Célország", at first
 # `to`, by its code) spent on each main group than the country chosen with the first
 # one ("Kiinduló ország", at first `from`). The steps start from 0: each column, one
-# for each main group, in the order of their codes, steps on from where the one
-# before it ended, up (in blue) by as much as the second country spent more on the
-# main group, or down (in red) by as much as it spent less. The last column
-# ("Összesen", in grey) is where the steps end, the difference of the two countries'
-# whole spending (the sums of their main groups), from 0. So relative to the total
-# spending (in the column prop), the steps end at 0, while relative to the GDP
-# (propgdp), they end at how much more of its GDP the second country spent in all.
+# for each main group, steps on from where the one before it ended, up (in blue) by
+# as much as the second country spent more on the main group, or down (in red) by as
+# much as it spent less. The steps come in decreasing order, from the largest step up
+# to the largest step down (the equal ones in the order of the codes of their main
+# groups). The last column ("Összesen", in grey) is where the steps end, the
+# difference of the two countries' whole spending (the sums of their main groups),
+# from 0. So relative to the total spending (in the column prop), the steps end at 0,
+# while relative to the GDP (propgdp), they end at how much more of its GDP the
+# second country spent in all.
 # The y axis, of the differences (in difference_unit() of `unit`), always includes 0,
 # which a darker line marks. The year is chosen with a slider, among the years with
 # data for both countries (at first the last one). If `var` has several columns, the
@@ -2919,8 +2921,8 @@ country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_labe
                           fraction_digits) |>
     add_chart_description(
       paste("Vízesésdiagram: a célország főcsoportonkénti eltérései a kiinduló",
-            "országtól, nulláról induló lépcsőkként, az utolsó oszlop az összes",
-            "kiadásuk eltérése"),
+            "országtól, csökkenő sorrendben, nulláról induló lépcsőkként, az utolsó",
+            "oszlop az összes kiadásuk eltérése"),
       unit_suffix, fraction_digits
     ) |>
     # The title names the two countries, from the first to the second, and the year
@@ -2967,7 +2969,8 @@ country_waterfall_filters <- function(ids, countries, pair, var, var_label, year
 # dropdowns, in the year chosen with the slider, in the column chosen with the radio
 # buttons (or in the only one of `columns`): starting from 0, a step for each of the
 # main groups `parts` (see country_data() for their `label` and `name`), by the second
-# country's value less the first one's, and the difference of their whole spending
+# country's value less the first one's, in decreasing order of these differences
+# (see country_waterfall_chart()), and the difference of their whole spending
 # ("Összesen"), the sums of their main groups, from 0. The columns are labelled with
 # the names of the main groups, broken into as many lines as fit beside each other in
 # a column, up to three, the rest cut short (see js/country.js), and the y axis is
