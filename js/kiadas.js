@@ -157,7 +157,8 @@ window.kiadas = (function() {
     // A country_waterfall_chart() (see kiadas.countryWaterfall() there) gives the
     // rows of the table of the data it shows, the header first, `table`, which its
     // data files then have, and the description of its values for screen readers,
-    // `described` (a list of its parts), as they can't be read from its series
+    // `described` (a list of its parts), as they can't be read from its series; and
+    // tells what it shows, `display`: 'waterfall' or 'bars'
     showView: function(el, view) {
       views.set(el, view);
       el.dispatchEvent(new CustomEvent('filter', { detail: view }));
@@ -174,7 +175,8 @@ window.kiadas = (function() {
     // The data `data` of a render hook of the chart `el` as they are for what it
     // shows now: a chart that switches between the values and comparing them (see
     // category_chart() and country_lines_chart() in charts.R) tells which
-    // comparison it shows with its view's `display` (see showView()), and
+    // comparison it shows with its view's `display` (see showView()), as a
+    // country_waterfall_chart() tells whether it shows a waterfall or bars, and
     // data.modes has, by those, the data that differ then. A function that returns
     // them, kept up to date with the view (by onFilter(), so a hook calls this
     // before it calls onFilter() itself, whose functions then get it updated)

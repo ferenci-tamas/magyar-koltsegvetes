@@ -134,6 +134,67 @@ test_that("category_chart() refuses the combinations it can't draw", {
                "Only a chart with a base year")
 })
 
+test_that("ablative() adds -tól or -től by vowel harmony, to a number as it's said", {
+  h <- helpers()
+  # Every name of the charts of the countries, as the title of the waterfall chart
+  # names the one compared with
+  expected <- c(
+    "Ausztria" = "Ausztriától", "Belgium" = "Belgiumtól", "Bulgária" = "Bulgáriától",
+    "Ciprus" = "Ciprustól", "Csehország" = "Csehországtól", "Dánia" = "Dániától",
+    "Észtország" = "Észtországtól", "Finnország" = "Finnországtól",
+    "Franciaország" = "Franciaországtól", "Görögország" = "Görögországtól",
+    "Hollandia" = "Hollandiától", "Horvátország" = "Horvátországtól",
+    "Írország" = "Írországtól", "Lengyelország" = "Lengyelországtól",
+    "Lettország" = "Lettországtól", "Litvánia" = "Litvániától",
+    "Luxemburg" = "Luxemburgtól", "Magyarország" = "Magyarországtól",
+    "Málta" = "Máltától", "Németország" = "Németországtól",
+    "Olaszország" = "Olaszországtól", "Portugália" = "Portugáliától",
+    "Románia" = "Romániától", "Spanyolország" = "Spanyolországtól",
+    "Svédország" = "Svédországtól", "Szlovákia" = "Szlovákiától",
+    "Szlovénia" = "Szlovéniától",
+    "EU27" = "EU27-től", "EU15" = "EU15-től", "EU11" = "EU11-től", "V4" = "V4-től"
+  )
+  names <- unname(c(h$country_names, h$group_names))
+  expect_setequal(names, names(expected))
+  expect_identical(setNames(h$ablative(names), names)[names(expected)], expected)
+  # Front vowels, alone or after a back one, and the neutral ones (e, é, i, í) alone
+  expect_identical(h$ablative(c("Győr", "Bécs", "Chile", "Szentendre", "Peru", "Kréta")),
+                   c("Győrtől", "Bécstől", "Chilétől", "Szentendrétől", "Perutól", "Krétától"))
+  # By the last word of the number: the units, else the tens, száz, ezer or millió
+  expect_identical(h$ablative(c("G7", "G20", "2023", "1990", "100", "2000", "1000000", "0")),
+                   c("G7-től", "G20-tól", "2023-tól", "1990-től", "100-tól", "2000-től",
+                     "1000000-tól", "0-tól"))
+  expect_error(h$ablative("EU"), "abbreviation")
+})
+
+test_that("definite_article() is az before a vowel sound, of an abbreviation's first letter", {
+  h <- helpers()
+  # The abbreviations said letter by letter (as "em-té-á", "bé-ká-vé")
+  expect_identical(
+    h$definite_article(c("EU27", "EU15", "EU11", "V4", "EA20", "G7", "MTA", "BKV",
+                         "Ausztria", "Észtország", "Magyarország")),
+    c("az", "az", "az", "a", "az", "a", "az", "a", "az", "az", "a")
+  )
+  expect_error(h$definite_article("1990"), "article")
+})
+
+test_that("the waterfall chart's title names the groups of countries after their article", {
+  h <- helpers()
+  countries <- c("Ausztria", "EU27", "EU15", "EU11", "V4", "Magyarország")
+  forms <- h$country_title_forms(countries)
+  expect_identical(unlist(forms$from), setNames(
+    c("Ausztriától", "az EU27-től", "az EU15-től", "az EU11-től", "a V4-től",
+      "Magyarországtól"), countries))
+  expect_identical(unlist(forms$to), setNames(
+    c("Ausztria", "az EU27", "az EU15", "az EU11", "a V4", "Magyarország"), countries))
+})
+
+test_that("country_waterfall_chart() refuses to compare a country with itself", {
+  h <- helpers()
+  expect_error(h$country_waterfall_chart("prop", "a", "%", from = "HU", to = "HU"),
+               "must be different")
+})
+
 test_that("country_order() puts the chosen ones first, then the others in Hungarian order", {
   h <- helpers()
   countries <- unname(c(h$country_names, h$group_names))

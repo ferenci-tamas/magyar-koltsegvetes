@@ -9,7 +9,8 @@
 kiadas.chartDescription = function(el, x, data) {
   var chart = echarts.getInstanceByDom(el);
   // The data as they are for what the chart shows, if it switches between the
-  // values and their ratios to the base year (see kiadas.modeData())
+  // values and their ratios to the base year, or between a waterfall and bars (see
+  // kiadas.modeData())
   var current = kiadas.modeData(el, data);
   // The description of the values shown, if the chart's data hook gives it itself
   // with its view (as kiadas.countryWaterfall() in js/country.js does: see
@@ -208,12 +209,10 @@ kiadas.chartLayout = function(el, x, data) {
   // by the names of the categories (see category_names in charts.R): of the main
   // group and of the subgroup chosen (only the main group's for "Összesen"); with
   // the radio buttons of the type of data as the second filter, of the main group,
-  // and the type chosen (only the type for "Összesen"); without a second filter, of
-  // the main group alone ("" for "Összesen"); or the choices of the two dropdowns
-  // themselves, joined by data.pair. Undefined while a dropdown has no category
-  // chosen, as before it's filled in
+  // and the type chosen (only the type for "Összesen"); or without a second filter,
+  // of the main group alone ("" for "Összesen"). Undefined while a dropdown has no
+  // category chosen, as before it's filled in
   function titleEnd() {
-    if (data.pair != null) return main.value + data.pair + second.value;
     var names = kiadas.json(data.namesId), group = names[main.value];
     var whole = main.value === 'Összesen';
     if (!second) return whole ? '' : group;
@@ -224,6 +223,26 @@ kiadas.chartLayout = function(el, x, data) {
     if (second.value === 'Összesen') return group;
     var sub = names[second.value];
     return group && sub && group + ', ' + sub;
+  }
+
+  // The title `title` for the choices of the filters: followed by their end (see
+  // titleEnd()) or, with data.titleForms (see add_chart_layout()), with "{from}"
+  // replaced by the form of the value of the first dropdown in titleForms.from, and
+  // "{to}" by that of the second one's (or of the hidden input of a fixed country) in
+  // titleForms.to, with its first letter capitalized, in case it starts with an
+  // article. Undefined while either has no form, or a dropdown has no category chosen
+  function titleText(title) {
+    var forms = data.titleForms;
+    if (forms) {
+      var from = forms.from[main.value], to = forms.to[second.value];
+      if (from == null || to == null) return undefined;
+      var text = title.replace(/\{(from|to)\}/g, function(_, key) {
+        return key === 'to' ? to : from;
+      });
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
+    var end = titleEnd();
+    return end == null ? end : title + (end ? ': ' + end : '');
   }
 
   // The items of the legend `model`
@@ -350,10 +369,9 @@ kiadas.chartLayout = function(el, x, data) {
       });
     }
     var d = current();
-    var end = d.title && titleEnd();
+    var text = d.title && titleText(d.title);
     // Unless the chart has no title, or the dropdowns aren't filled yet
-    if (end != null) {
-      var text = d.title + (end ? ': ' + end : '');
+    if (text != null) {
       if (base && d.yearLabel != null) text += ', ' + d.yearLabel + base.dataset.year;
       // Smaller on phones, where the title takes several lines anyway
       var fontSize = el.clientWidth < 500 ? 14 : 18, lineHeight = fontSize + 6;

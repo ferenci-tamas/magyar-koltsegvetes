@@ -35,7 +35,8 @@ mode_meanings <- list(
   relativeDifference = list(must = "eltérés a bázisévtől", not = "előző év|többszörös"),
   previous = list(must = "előző évi érték többszörösében", not = "bázisév|eltérés"),
   previousDifference = list(must = "eltérés az előző évtől", not = "bázisév|többszörös"),
-  waterfall = list(must = "eltérés a kiinduló országtól", not = "bázisév|előző év|többszörös")
+  waterfall = list(must = "eltérés az összehasonlítási alaptól",
+                   not = "bázisév|előző év|többszörös")
 )
 
 # Whether `x` matches the pattern `pattern`, as above
@@ -218,7 +219,7 @@ test_that("every radio button is labelled by what it chooses", {
   # Each once, with those that filter_radio_dependent() only shows for other choices of
   # their parents
   radios <- unique(page_radios()[, .(group, value, label)])
-  kinds <- sub(".*_(var_choice|mode_choice|method_choice|type_filter|color_choice|scale_filter|classification_filter)$",
+  kinds <- sub(".*_(var_choice|mode_choice|method_choice|display_choice|type_filter|color_choice|scale_filter|classification_filter)$",
                "\\1", radios$group)
   expect_true(all(kinds != radios$group), label = paste(
     "radio buttons whose meaning the test doesn't know:", toString(unique(radios$group[kinds == radios$group]))
@@ -227,6 +228,7 @@ test_that("every radio button is labelled by what it chooses", {
     mode_choice = c(value = "^adott évi érték$", relative = "bázisévhez",
                     previous = "előző évhez"),
     method_choice = c(ratio = "^hányados$", difference = "^különbség$"),
+    display_choice = c(bars = "^oszlopdiagram$", waterfall = "^vízesés-diagram$"),
     color_choice = c(category = "^kategória$", year = "^év$")
   )
   for (i in seq_len(nrow(radios))) {
@@ -274,6 +276,64 @@ test_that("the plans and the actual spending are paired with their labels", {
   expect_true(matches(headers[["plan"]], "^tervezet") && matches(headers[["actual"]], "^tényleges"))
   heatmap <- Filter(\(chart) chart$fun == "plan_actual_heatmap", charts)[[1]]$widgets[[1]]
   expect_identical(unlist(hook_data(heatmap, "kiadas.categoryHeatmap")[[1]]$planActual), labels)
+})
+
+test_that("the waterfall chart reads its display from its buttons, and describes each", {
+  charts <- Filter(\(chart) chart$fun == "country_waterfall_chart", page()$charts)
+  expect_gt(length(charts), 0)
+  for (chart in charts) {
+    widget <- chart$widgets[[1]]
+    id <- sub("_chart$", "_display_choice", names(chart$widgets))
+    label <- paste("the display of", names(chart$widgets))
+    expect_identical(hook_data(widget, "kiadas.countryWaterfall")[[1]]$displayId, id,
+                     label = label)
+    buttons <- page_radios()[group == id]
+    expect_setequal(buttons$value, c("bars", "waterfall"))
+    first <- chart$args$display %||% eval(formals(page()$env[[chart$fun]])$display)[[1]]
+    expect_identical(buttons[checked == TRUE, value], first, label = paste(label, "at first"))
+    # The kind of chart in the description, while it shows each (see kiadas.modeData())
+    description <- hook_data(widget, "kiadas.chartDescription")[[1]]
+    expect_match(description$type, "^Vízesésdiagram", label = label)
+    expect_match(description$modes$bars$type, "^Oszlopdiagram", label = label)
+    # The files are named after the display too, as the images differ by it
+    expect_true(id %in% unlist(hook_data(widget, "kiadas.downloadMenu")[[1]]$choiceId),
+                label = label)
+  }
+})
+
+test_that("the waterfall chart compares the country `to`, which is fixed unless it's chosen", {
+  env <- page()$env
+  charts <- Filter(\(chart) chart$fun == "country_waterfall_chart", page()$charts)
+  expect_gt(length(charts), 0)
+  for (chart in charts) {
+    arg <- \(name) chart$args[[name]] %||% eval(formals(env[[chart$fun]])[[name]])
+    prefix <- sub("_chart$", "", names(chart$widgets))
+    label <- paste("the countries of", names(chart$widgets))
+    name <- unname(c(env$country_names, env$group_names)[[arg("to")]])
+    target <- xml2::xml_find_first(page_document(), sprintf("//*[@id='%s_to']", prefix))
+    offered <- xml2::xml_attr(xml2::xml_find_all(
+      page_document(), sprintf("//select[@id='%s_from']/option", prefix)
+    ), "value")
+    # Which the chart and its title read
+    expect_identical(hook_data(chart$widgets[[1]], "kiadas.countryWaterfall")[[1]]$toId,
+                     paste0(prefix, "_to"), label = label)
+    # The title names the one compared with, whichever is chosen (see ablative()), and
+    # the country `to` too, if it may be another
+    layout <- hook_data(chart$widgets[[1]], "kiadas.chartLayout")[[1]]
+    expect_match(layout$title, "{from}", fixed = TRUE, label = label)
+    expect_true(all(offered %in% names(layout$titleForms$from)), label = label)
+    expect_true(name %in% names(layout$titleForms$to), label = label)
+    if (arg("choose_to")) {
+      expect_match(layout$title, "{to}", fixed = TRUE, label = label)
+      expect_identical(xml2::xml_name(target), "select", label = label)
+      expect_true(name %in% offered, label = label)
+    } else {
+      # Not a control, so the reader can't change it, nor choose it to compare with
+      expect_identical(xml2::xml_attr(target, "type"), "hidden", label = label)
+      expect_identical(xml2::xml_attr(target, "value"), name, label = label)
+      expect_false(name %in% offered, label = label)
+    }
+  }
 })
 
 test_that("the comparisons have the same base year, a year of the data", {

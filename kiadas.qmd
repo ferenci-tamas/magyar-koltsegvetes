@@ -101,7 +101,7 @@ category_chart(
   axis_name = c("Kiadás [az összes kiadás %-ában]", "Kiadás [a GDP %-ában]",
                 "Kiadás [a főcsoport kiadásainak %-ában]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "A magyar költségvetés kiadásainak összetétele",
   stack = TRUE
 )
@@ -127,7 +127,7 @@ category_chart(
                                     "Kiadás az összes kiadás %-ában\n[eltérés az előző évtől, százalékpont]",
                                     "Kiadás a főcsoport kiadásainak %-ában\n[eltérés az előző évtől, százalékpont]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "A magyar költségvetés kiadásainak aránya, kategóriánként",
   relative_title = "A magyar költségvetés kiadásainak aránya a bázisévhez viszonyítva, kategóriánként",
   previous_title = "A magyar költségvetés kiadásainak aránya az előző évhez viszonyítva, kategóriánként",
@@ -163,7 +163,7 @@ category_chart(
                                     "Kiadás az összes kiadás %-ában\n[eltérés az előző évtől, százalékpont]",
                                     "Kiadás a főcsoport kiadásainak %-ában\n[eltérés az előző évtől, százalékpont]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "A magyar költségvetés kiadásainak aránya",
   relative_title = "A magyar költségvetés kiadásainak összetétele a bázisévhez viszonyítva",
   previous_title = "A magyar költségvetés kiadásainak összetétele az előző évhez viszonyítva",
@@ -305,7 +305,7 @@ plan_actual_heatmap(
 
 A fentiekben alapvetően időbeli összehasonlításokról beszéltem (ugyanazon ország különböző időpontbeli adatainak egybevetése). Ennek az az oka, hogy a "többet költünk, mint régen?" ("mennyivel költünk többet?" stb.) típusú kérdések megválaszolásához erre van szükség -- azokkal a korrekciókkal, amik a vázolt okokból szükségesek, és amiket a fentiekben igyekeztem is megtenni a megfelelő mutatók használatával. De valójában egyéb kérdések is felvethetőek, vegyük ugyanis észre, hogy az "eleget költünk?" ("nem kellene-e még többet költeni?" stb.) típusú kérdések már *mást* jelentenek. Ezeknél ugyanis nem egy múltbeli állapothoz való viszonyítást tartalmaz a kérdés, hanem valamiféle ideális/elég jó/elvárható állapothoz való viszonyítást. Lehet, hogy szó szerint nincsen benne, de implicite ezt tartalmazza az "eleget költünk-e" kérdés.
 
-A bökkenő az, hogy míg a múltbeli adat egy egyértelműen meghatározott érték (még ha az interpretációja nem is minden problémától mentes, mint láttuk), addig az, hogy mit nevezünk "ideális", "elég jó", "elvárható" értéknek, egy sokkal-sokkal képlékenyebb dolog: hogyan definiáljuk egyáltalán ezeket? Ki -- és mi alapján -- mondja meg, hogy mi az "ideális", "elég jó", vagy épp "elvárható"...? A gyakorlatban nagyon sokszor más országokhoz viszonyítanak; ez persze azt a háttérfeltételezést jelenti, hogy ők "ideálisan", "elég jól", "elvárhatóan" költenek (például) egészségügyre. Gyakori, hogy pont emiatt Nyugat-Európa a viszonyítási alap (mondván, hogy ők jelentik a fejlett országcsoportot). Néha viszont éppen a környező országokhoz szokás viszonyítani, ebben is van racionalitás, mert lehet arra hivatkozni, hogy ez kiszűri a kormány által -- pláne rövid távon -- nehezen befolyásolható, múltból örökölt tényezőket. Akárhogy is, azt látni kell, hogy ha egy ilyen elemzéshez összehasonlítási alapot képező országot vagy országcsoportot választunk, akkor azzal egyúttal kérdést is választunk, amire válaszolni fogunk.
+A bökkenő az, hogy míg a múltbeli adat egy egyértelműen meghatározott érték (még ha az interpretációja nem is minden problémától mentes, mint láttuk), addig az, hogy mit nevezünk "ideális", "elég jó", "elvárható" értéknek, egy sokkal-sokkal képlékenyebb dolog: hogyan definiáljuk egyáltalán ezeket? Ki -- és mi alapján -- mondja meg, hogy mi az "ideális", "elég jó", vagy épp "elvárható"...? A gyakorlatban nagyon sokszor más országokhoz viszonyítanak; ez persze azt a háttérfeltételezést jelenti, hogy ők "ideálisan", "elég jól", "elvárhatóan" költenek (például) egészségügyre. Gyakori, hogy pont emiatt Nyugat-Európa az összehasonlítási alap (mondván, hogy ők jelentik a fejlett országcsoportot). Néha viszont éppen a környező országokhoz szokás viszonyítani, ebben is van racionalitás, mert lehet arra hivatkozni, hogy ez kiszűri a kormány által -- pláne rövid távon -- nehezen befolyásolható, múltból örökölt tényezőket. Akárhogy is, azt látni kell, hogy ha egy ilyen elemzéshez összehasonlítási alapot képező országot vagy országcsoportot választunk, akkor azzal egyúttal kérdést is választunk, amire válaszolni fogunk.
 
 Erre tekintettel a lenti ábrák az egyes országok egyedi adatain túl tartalmazzák a legkézenfekvőbb országcsoportok adatait is: az egész Európai Uniót (EU27), a régi nyugati tagállamokat (EU15), az újonnan csatlakozott keletieket (EU11) és a visegrádi négyeket (V4).
 
@@ -327,7 +327,7 @@ country_chart(
   axis_name = c("Kiadás [a GDP %-ában]", "Kiadás [az összes kiadás %-ában]",
                 "Kiadás [a főcsoport kiadásainak %-ában]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "Az európai uniós országok kiadásai"
 )
 ```
@@ -354,7 +354,7 @@ country_lines_chart(
                                     "Kiadás az összes kiadás %-ában\n[eltérés az előző évtől, százalékpont]",
                                     "Kiadás a főcsoport kiadásainak %-ában\n[eltérés az előző évtől, százalékpont]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "Az európai uniós országok kiadásainak alakulása",
   relative_title = "Az európai uniós országok kiadásainak alakulása a bázisévhez viszonyítva",
   previous_title = "Az európai uniós országok kiadásainak alakulása az előző évhez viszonyítva",
@@ -384,7 +384,7 @@ country_heatmap(
                                     "Kiadás az összes kiadás %-ában\n[eltérés az előző évtől, százalékpont]",
                                     "Kiadás a főcsoport kiadásainak %-ában\n[eltérés az előző évtől, százalékpont]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "Az európai uniós országok kiadásainak alakulása",
   relative_title = "Az európai uniós országok kiadásainak alakulása a bázisévhez viszonyítva",
   previous_title = "Az európai uniós országok kiadásainak alakulása az előző évhez viszonyítva",
@@ -402,22 +402,22 @@ country_stack_chart(
   axis_name = c("Kiadás [az összes kiadás %-ában]", "Kiadás [a GDP %-ában]",
                 "Kiadás [a főcsoport kiadásainak %-ában]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
+  var_label = "Arányosítás:",
   title = "Az európai uniós országok kiadásainak összetétele"
 )
 ```
 
-Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog -- csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk, akkor látványos ábrát kapunk, ha ún. vízesés diagramot rajzolunk:
+Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog -- csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz, vagy országcsoporthoz), akkor máris jól ábrázolható a dolog. A szokásos oszlopdiagramon túl választható egy másik ábrázolás, az ún. vízesés-diagram is, mely látványosan mutatja azt is, hogy az összegek nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:
 
 ```{r}
 country_waterfall_chart(
   c("GDP" = "propgdp", "Összes kiadás" = "prop"),
-  axis_name = c("Kiadás a GDP %-ában\n[eltérés a kiinduló országtól, százalékpont]",
-                "Kiadás az összes kiadás %-ában\n[eltérés a kiinduló országtól, százalékpont]"),
+  axis_name = c("Magyarország többlete a GDP %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]",
+                "Magyarország többlete az összes kiadás %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]"),
   unit = "%",
-  var_label = "Viszonyítási alap:",
-  title = "Két ország kiadásainak eltérése kategóriánként"
+  var_label = "Arányosítás:",
+  title = "{to} kiadásainak eltérése {from}"
 )
 ```
 
-Ez mutatja, hogy milyen lépésekből "áll össze" a két ország közötti eltérés, a különbséget összerakva (additívan, azaz szintén különbségekből). Választható mind a teljes kiadáshoz viszonyítás, ez mindig nullára zár, vagy GDP-arányos érték, ez esetben a végén fennmaradó különbözet épp az lesz, hogy mennyi a két ország GDP-arányos költésében (újraelosztási rátájában) az eltérés.
+Ezek a diagramok tehát mutatják, hogy milyen lépésekből "áll össze" a két ország közötti eltérés, a különbséget összerakva (additívan, azaz szintén különbségekből).

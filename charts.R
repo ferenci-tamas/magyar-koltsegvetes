@@ -1283,9 +1283,11 @@ add_chart_frame <- function(chart, x_name = "Év") {
 # in English and list every column of the data, for every series, even the ones
 # filtered out.) In a chart that switches between the values and comparing them
 # (see category_chart()), `modes` has, by the key of each comparison, the `type`,
-# `unit` and `digits` while it shows that (see kiadas.modeData() in js/kiadas.js). A
-# chart whose data hook describes its values itself, as a country_waterfall_chart()
-# does (see kiadas.showView() in js/kiadas.js), has that description of them instead
+# `unit` and `digits` while it shows that (see kiadas.modeData() in js/kiadas.js);
+# in a country_waterfall_chart(), which switches between a waterfall and bars, the
+# `type` of the bars, by "bars". A chart whose data hook describes its values
+# itself, as a country_waterfall_chart() does (see kiadas.showView() in
+# js/kiadas.js), has that description of them instead
 add_chart_description <- function(chart, type, unit_suffix, fraction_digits,
                                   row_names = NULL, points = NULL,
                                   rows_name = "kategóriák", modes = NULL) {
@@ -1407,13 +1409,16 @@ add_part_legend <- function(chart, shown = NULL) {
 # then ends with (see kiadas.modeData() in js/kiadas.js). A chart with several
 # legends (as a country_stack_chart(), with one of the parts and one of the
 # countries) has them one above the other at the bottom, the first one at the top.
-# With `pair` (a string), as in a country_waterfall_chart(), whose two dropdowns
-# choose two countries, the title ends with the choices of the two dropdowns
-# themselves, joined by `pair`
+# With `title_forms` (see country_title_forms()), as in a country_waterfall_chart(),
+# whose dropdowns choose two countries (or one, the second being fixed by a hidden
+# input of its name), the title is `title` with "{from}" replaced by the form in
+# title_forms$from of the first one's name (as "Ausztriától", or "az EU27-től"), and
+# "{to}" by the form in title_forms$to of the second one's, with its first letter
+# capitalized, in case it starts with an article
 add_chart_layout <- function(chart, title, ids, parts = FALSE, relative = FALSE,
                              row_height = NULL, min_plot_height = 0, second = TRUE,
                              watch_ids = NULL, year_label = if (relative) "bázisév: ",
-                             modes = NULL, pair = NULL) {
+                             modes = NULL, title_forms = NULL) {
   # The title, if any, with room for it above the plot, and room for the legend
   # below it: ECharts puts the legend at the bottom, and wraps it into more lines
   # when the chart is too narrow for one (as on phones, or showing parts, when it
@@ -1434,7 +1439,7 @@ add_chart_layout <- function(chart, title, ids, parts = FALSE, relative = FALSE,
           minPlotHeight = min_plot_height, watchIds = as.list(watch_ids),
           namesId = category_names$id, modes = modes
         ),
-        if (!is.null(pair)) list(pair = pair)
+        if (!is.null(title_forms)) list(titleForms = title_forms)
       ))
 }
 
@@ -1890,11 +1895,14 @@ country_order <- function(first, countries) {
 # been loaded from their file (see country_values_dependency()), and whose data files
 # start with the name of the y axis, which tells what the values are relative to (as
 # the headers of their columns only name the countries, or the category and the
-# year). `...` go to add_download_menu()
-country_block <- function(controls, chart, ids, data, unit, var, ...) {
+# year). The files are named after the choices of the radio buttons `choice_id` (see
+# add_download_menu()), by default those of the columns, if there are several. `...`
+# go to add_download_menu()
+country_block <- function(controls, chart, ids, data, unit, var,
+                          choice_id = if (length(var) > 1) ids$var, ...) {
   htmltools::attachDependencies(
     chart_block(controls, chart, ids, unit, needs = data$values_id,
-                choice_id = if (length(var) > 1) ids$var, download_axis_name = TRUE, ...),
+                choice_id = choice_id, download_axis_name = TRUE, ...),
     country_values_dependency(data$values_id, data$values),
     append = TRUE
   )
@@ -2802,13 +2810,91 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
     ))
 }
 
+# The Hungarian names `names` (of countries, or of groups of countries, as "EU27") in
+# the ablative case, with "-tól" or "-től" ("from"), as the vowel harmony of their
+# last word has it: "-tól" if its last vowel other than e, é, i and í (which go with
+# either) is a back one (a, á, o, ó, u or ú), else "-től", also if it has no other
+# vowels. A final "a" or "e" is lengthened ("Ausztria": "Ausztriától"). A name
+# ending in a number takes the suffix of the number as it's said, after a hyphen
+# ("EU27", said "EU huszonhét": "EU27-től"): of the last word of its name, that of its
+# last digit other than 0, with its place. Stops for a name ending in an abbreviation
+# without a number (as "EU"), as the rules here can't tell how it's said
+ablative <- function(names) {
+  vapply(names, \(name) {
+    number <- regmatches(name, regexpr("[0-9]+$", name))
+    if (length(number)) {
+      n <- as.numeric(number)
+      back <- if (n == 0) {
+        TRUE                                     # nulla
+      } else if (n %% 10 != 0) {
+        n %% 10 %in% c(3, 6, 8)                  # három, hat, nyolc
+      } else if (n %% 100 != 0) {
+        n %/% 10 %% 10 %in% c(2, 3, 6, 8)        # húsz, harminc, hatvan, nyolcvan
+      } else if (n %% 1000 != 0) {
+        TRUE                                     # száz
+      } else {
+        n %% 1e6 == 0                            # ezer, but millió, milliárd
+      }
+      return(paste0(name, "-", if (back) "tól" else "től"))
+    }
+    word <- sub(".*[ -]", "", name)
+    if (grepl("^[[:upper:]]{2,}$", word)) {
+      stop("How the abbreviation ", name, " is said, and so its suffix, isn't known")
+    }
+    vowels <- regmatches(tolower(word), gregexpr("[aáeéiíoóöőuúüű]", tolower(word)))[[1]]
+    harmonic <- vowels[!vowels %in% c("e", "é", "i", "í")]
+    back <- length(harmonic) > 0 && harmonic[[length(harmonic)]] %in%
+      c("a", "á", "o", "ó", "u", "ú")
+    paste0(sub("e$", "é", sub("a$", "á", name)), if (back) "tól" else "től")
+  }, "", USE.NAMES = FALSE)
+}
+
+# The definite article of the Hungarian names `names`: "az" before a vowel sound,
+# else "a". A name starting with an abbreviation (two capitals, or a capital and a
+# digit, as "EU27" or "V4") is taken to be said letter by letter, so what counts is
+# the name of its first letter ("e" of E, but "vé" of V; "ef" of F, "es" of S, and so
+# on). (So an abbreviation said as a word, as "NATO", would get the wrong article.)
+# Other names are said as they're written. Stops for a name starting with a digit, as
+# the rules here can't tell how it's said
+definite_article <- function(names) {
+  vapply(names, \(name) {
+    if (grepl("^[0-9]", name)) {
+      stop("How ", name, " is said, and so its article, isn't known")
+    }
+    first <- substr(name, 1, 1)
+    vowel <- if (grepl("^[[:upper:]][[:upper:][:digit:]]", name)) {
+      # The letters whose names start with a vowel
+      grepl(first, "AÁEÉFIÍLMNOÓÖŐRSUÚÜŰXY", fixed = TRUE)
+    } else {
+      grepl(tolower(first), "aáeéiíoóöőuúüű", fixed = TRUE)
+    }
+    if (vowel) "az" else "a"
+  }, "", USE.NAMES = FALSE)
+}
+
+# The forms of the Hungarian names of the countries `countries` (or of groups of
+# countries: see group_names) that the title of a country_waterfall_chart() takes,
+# each by the name: the name itself (`to`), and in the ablative case (`from`, see
+# ablative()). The names of the groups come after their definite article (see
+# definite_article()), as "az EU27-től", while those of the countries take none
+country_title_forms <- function(countries) {
+  grouped <- countries %in% group_names
+  articled <- \(forms) {
+    forms[grouped] <- paste(definite_article(countries[grouped]), forms[grouped])
+    as.list(setNames(forms, countries))
+  }
+  list(to = articled(countries), from = articled(ablative(countries)))
+}
+
 # The filters and the waterfall chart of how the spending of two countries (or groups
 # of countries: see group_names) differed in a year, main group by main group of
 # COFOG, by Eurostat's accrual-based data (type "actual_cofog") in RawData, in the
 # column `var` (see add_country_waterfall()): how much more of its GDP, or of its
-# total spending, the country chosen with the second dropdown ("Célország", at first
-# `to`, by its code) spent on each main group than the country chosen with the first
-# one ("Kiinduló ország", at first `from`). The steps start from 0: each column, one
+# total spending, the country `to` (by its code) spent on each main group than the
+# country chosen with the dropdown "Összehasonlítási alap" (at first `from`), which
+# offers all the others. The reader can't change `to`, unless `choose_to` is TRUE,
+# when it's chosen with a second dropdown ("Célország", at first `to`), and both
+# dropdowns offer all the countries. The steps start from 0: each column, one
 # for each main group, steps on from where the one before it ended, up (in blue) by
 # as much as the second country spent more on the main group, or down (in red) by as
 # much as it spent less. The steps come in decreasing order, from the largest step up
@@ -2818,6 +2904,12 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
 # from 0. So relative to the total spending (in the column prop), the steps end at 0,
 # while relative to the GDP (propgdp), they end at how much more of its GDP the
 # second country spent in all.
+# Radio buttons ("Megjelenítés módja") switch the chart between this waterfall
+# ("Vízesés-diagram") and a bar chart ("Oszlopdiagram") of the same columns, in the
+# same order and colours, but each from 0, without the connectors: a bar for each main
+# group, up or down by the difference, and the last one that of the whole spending.
+# At first it shows what `display` says: the bars ("bars") or the waterfall
+# ("waterfall").
 # The y axis, of the differences (in difference_unit() of `unit`), always includes 0,
 # which a darker line marks. The year is chosen with a slider, among the years with
 # data for both countries (at first the last one). If `var` has several columns, the
@@ -2828,8 +2920,11 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
 # their difference (see add_country_waterfall()). The dropdowns offer the countries
 # with those of `first` (by their codes) first, in their order, and the others after
 # them, in alphabetical order, as the legend of a country_lines_chart() lists them.
-# The chart has no title if `title` is NULL, else `title` followed by the names of
-# the two countries and the year. The page loads the values of the countries from a
+# The chart has no title if `title` is NULL, else `title` with "{to}" replaced by the
+# name of the country `to` (or of the one chosen instead), and "{from}" by that of
+# the one it's compared with, in the ablative case, the names of groups of countries
+# after their article (see country_title_forms()), followed by the year. The page
+# loads the values of the countries from a
 # file of the columns `var` and `shared_columns` (see country_data()), by default
 # those of the other charts of the countries, so that it shares theirs. As in
 # category_chart(), each call has its own element ids (made from `id`), and the chart
@@ -2837,14 +2932,20 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
 # choices of its controls. The helpers of country_chart() and of category_chart()
 # make its parts
 country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
-                                    from = "EU27", to = "HU",
+                                    from = "EU27", to = "HU", choose_to = FALSE,
+                                    display = c("bars", "waterfall"),
                                     first = c("HU", "EU27", "EU15", "EU11", "V4"),
                                     shared_columns = c("propgdp", "prop", "propParent"),
                                     id = paste0(var[[1]], "_country_waterfall")) {
-  # The dropdowns of the two countries take the places of the main group and the
-  # subgroup dropdowns of country_ids(), where add_chart_layout() looks for them
+  display <- match.arg(display)
+  if (identical(from, to)) stop("`from` and `to` must be different countries")
+  # The dropdowns of the two countries (or for a fixed second one, a hidden input of
+  # its name: see country_waterfall_filters()) take the places of the main group and
+  # the subgroup dropdowns of country_ids(), where add_chart_layout() looks for them.
+  # The radio buttons of the display are this chart's own
   ids <- c(list(main = paste0(id, "_from"), sub = paste0(id, "_to")),
-           country_ids(id, sub = FALSE)[c("var", "base", "download", "chart")])
+           country_ids(id, sub = FALSE)[c("var", "base", "download", "chart")],
+           list(display = paste0(id, "_display_choice")))
   columns <- unname(var)
   axis_name <- rep_len(axis_name, length(var))
   data <- country_data(union(columns, shared_columns))
@@ -2920,33 +3021,47 @@ country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_labe
     add_country_waterfall(ids, data, parts, columns, axis_name, year, unit,
                           fraction_digits) |>
     add_chart_description(
-      paste("Vízesésdiagram: a célország főcsoportonkénti eltérései a kiinduló",
-            "országtól, csökkenő sorrendben, nulláról induló lépcsőkként, az utolsó",
-            "oszlop az összes kiadásuk eltérése"),
-      unit_suffix, fraction_digits
+      paste("Vízesésdiagram: a célország főcsoportonkénti eltérései az",
+            "összehasonlítási alaptól, csökkenő sorrendben, nulláról induló",
+            "lépcsőkként, az utolsó oszlop az összes kiadásuk eltérése"),
+      unit_suffix, fraction_digits,
+      # While it shows the bars (see add_country_waterfall())
+      modes = list(bars = list(type = paste(
+        "Oszlopdiagram: a célország főcsoportonkénti eltérései az összehasonlítási",
+        "alaptól, csökkenő sorrendben, az utolsó oszlop az összes kiadásuk eltérése"
+      )))
     ) |>
-    # The title names the two countries, from the first to the second, and the year
-    add_chart_layout(title, ids, year_label = "", pair = " \u2192 ")
+    # The title names the two countries, and the year
+    add_chart_layout(title, ids, year_label = "",
+                     title_forms = country_title_forms(countries))
 
+  # The files are also named after the display, as the images differ by it
   country_block(
-    country_waterfall_filters(ids, countries, pair, var, var_label, years, year),
-    chart, ids, data, unit, var
+    country_waterfall_filters(ids, countries, pair, var, var_label, years, year, display,
+                              choose_to),
+    chart, ids, data, unit, var,
+    choice_id = c(if (length(var) > 1) ids$var, ids$display)
   )
 }
 
 # The controls of a country_waterfall_chart() (see there), with the ids `ids` (see
-# there), in a row (see filter_row()): the dropdowns of the two countries, each
-# offering `countries`, at first at the one of `pair`, at least 12rem wide; the radio
-# buttons of the columns `var`, if there are several, labelled `var_label`; and the
-# slider of the year, at first at `year` among `years` (see year_slider())
-country_waterfall_filters <- function(ids, countries, pair, var, var_label, years, year) {
-  dropdown <- \(id, label, selected) {
+# there), in a row (see filter_row()): the dropdown of the first country, at first at
+# pair[[1]], offering `countries` but the second one, pair[[2]], which is fixed: a
+# hidden input of its name, which the chart and its title read as they would a
+# dropdown. Or with `choose_to = TRUE`, the dropdowns of both countries, each offering
+# all of `countries`, at first at the one of `pair`. Each dropdown is at least 12rem
+# wide. Then the radio buttons of the columns `var`, if there are several, labelled
+# `var_label`; those of the display, at first at `display`; and the slider of the
+# year, at first at `year` among `years` (see year_slider())
+country_waterfall_filters <- function(ids, countries, pair, var, var_label, years, year,
+                                      display, choose_to) {
+  dropdown <- \(id, label, selected, offered) {
     filter_cell(
       wide = TRUE, width = "12rem",
       htmltools::tags$label(class = "form-label small mb-1", `for` = id, label),
       htmltools::tags$select(
         id = id, class = "form-select form-select-sm",
-        lapply(countries, \(name) {
+        lapply(offered, \(name) {
           htmltools::tags$option(value = name, selected = if (name == selected) NA, name)
         })
       )
@@ -2954,26 +3069,40 @@ country_waterfall_filters <- function(ids, countries, pair, var, var_label, year
   }
 
   filter_row(
-    dropdown(ids$main, "Kiinduló ország:", pair[[1]]),
-    dropdown(ids$sub, "Célország:", pair[[2]]),
+    dropdown(ids$main, "Összehasonlítási alap:", pair[[1]],
+             if (choose_to) countries else setdiff(countries, pair[[2]])),
+    if (choose_to) {
+      dropdown(ids$sub, "Célország:", pair[[2]], countries)
+    } else {
+      htmltools::tags$input(type = "hidden", id = ids$sub, value = pair[[2]])
+    },
     if (length(var) > 1) {
       filter_cell(radio_buttons(id = ids$var, label = var_label, choices = var,
                                 compact = TRUE))
     },
+    filter_cell(radio_buttons(id = ids$display, label = "Megjelenítés módja:",
+                              choices = c("Oszlopdiagram" = "bars",
+                                          "Vízesés-diagram" = "waterfall"),
+                              selected = display, compact = TRUE)),
     year_slider(ids$base, years, year)
   )
 }
 
 # The columns of a country_waterfall_chart() (see there), with the ids `ids` (see
 # there), from `data` (see country_data()), of the two countries chosen with the
-# dropdowns, in the year chosen with the slider, in the column chosen with the radio
+# dropdowns (the second one may be fixed instead: see country_waterfall_filters()),
+# in the year chosen with the slider, in the column chosen with the radio
 # buttons (or in the only one of `columns`): starting from 0, a step for each of the
 # main groups `parts` (see country_data() for their `label` and `name`), by the second
 # country's value less the first one's, in decreasing order of these differences
 # (see country_waterfall_chart()), and the difference of their whole spending
-# ("Összesen"), the sums of their main groups, from 0. The columns are labelled with
-# the names of the main groups, broken into as many lines as fit beside each other in
-# a column, up to three, the rest cut short (see js/country.js), and the y axis is
+# ("Összesen"), the sums of their main groups, from 0. Or, as the radio buttons of the
+# display choose, the same columns as bars, each from 0, without the line that
+# connects the steps (see country_waterfall_chart()); the chart tells its description
+# for screen readers which of the two it shows (see kiadas.showView() in js/kiadas.js
+# and add_chart_description()). The columns are labelled with the names of the main
+# groups, broken into as many lines as fit beside each other in a column, up to
+# three, the rest cut short (see js/country.js), and the y axis is
 # named after the column, in `axis_name`. The steps up are blue and those down red, as
 # the comparisons in a heatmap (see diverging_colors), and the last column grey. The
 # slider offers the years with a value for every main group for both countries in the
@@ -2982,17 +3111,17 @@ country_waterfall_filters <- function(ids, countries, pair, var, var_label, year
 # in add_country_bars() (which also tells how the year is shown, and kept for the
 # title), starting from `year`. The tooltip shows the hovered column, its name and the
 # year: the values of the two countries (in the last column, their whole spending) in
-# `unit`, with at most `fraction_digits` decimals (or two significant digits if that's
-# more precise), and their difference, in difference_unit(), as the tooltip of a
-# plan_actual_chart() gives the deviation from the plan. The data files have the same,
-# in a row for each column, and so does the description for screen readers (see
-# kiadas.showView() in js/kiadas.js)
+# `unit`, the second one's (as Magyarország) first, with at most `fraction_digits`
+# decimals (or two significant digits if that's more precise), and their difference,
+# in difference_unit(), as the tooltip of a plan_actual_chart() gives the deviation
+# from the plan. The data files have the same, in a row for each column, and so does
+# the description for screen readers (see kiadas.showView() in js/kiadas.js)
 add_country_waterfall <- function(chart, ids, data, parts, columns, axis_name, year,
                                   unit, fraction_digits) {
   htmlwidgets::onRender(chart, "kiadas.countryWaterfall",
     data = list(
       fromId = ids$main, toId = ids$sub, columnId = if (length(columns) > 1) ids$var,
-      yearId = ids$base, year = year, columns = as.list(columns),
+      displayId = ids$display, yearId = ids$base, year = year, columns = as.list(columns),
       axisNames = as.list(setNames(axis_name, columns)),
       parts = as.list(parts$label), names = as.list(parts$name),
       countries = as.list(data$countries), valuesId = data$values_id,
