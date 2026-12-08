@@ -262,6 +262,32 @@ test_that("negativeSymbolSize() and highlightLabel() mark what they're for", {
   expect_identical(js("kiadas.highlightLabel(null)('Ausztria')"), "Ausztria")
 })
 
+test_that("wrapLines() breaks the lines too wide at their spaces, as few as fit, keeping the breaks", {
+  skip_if_not_installed("V8")
+  # Each character 1 wide
+  wrap <- \(text, width) js("kiadas.wrapLines(%s, %s, function(s) { return s.length; })",
+                            text, width)
+  name <- "Magyarország kiadása a GDP arányában\n[az összehasonlítási alap többszörösében]"
+  # Lines that fit stay as they are
+  expect_identical(wrap(name, 41), strsplit(name, "\n")[[1]])
+  # The others are broken, but after as many words as fit (a line as wide as the room
+  # fits), and the line breaks given are kept
+  expect_identical(wrap(name, 25), c("Magyarország kiadása a", "GDP arányában",
+                                     "[az összehasonlítási alap", "többszörösében]"))
+  # So the lines make the same text, joined by spaces, as the data files and the
+  # description for screen readers give the name
+  for (width in c(5, 12, 20, 30, 100)) {
+    lines <- wrap(name, width)
+    label <- paste("broken for a width of", width)
+    expect_identical(paste(lines, collapse = " "), gsub("\n", " ", name), label = label)
+    # A word wider than the room on a line of its own
+    long <- nchar(lines) > width
+    expect_true(all(!grepl(" ", lines[long])), label = label)
+  }
+  expect_identical(wrap("", 10), "")
+  expect_identical(wrap("a összehasonlítási b", 5), c("a", "összehasonlítási", "b"))
+})
+
 test_that("contrast() gives the ratio or the difference of the reference's value to another's", {
   skip_if_not_installed("V8")
   contrast <- \(measure, reference, value) {
@@ -272,6 +298,8 @@ test_that("contrast() gives the ratio or the difference of the reference's value
   expect_equal(contrast("difference", 3, 2), 1)
   expect_equal(contrast("difference", 2, 3), -1)
   expect_equal(contrast("difference", 0, -2), 2)
+  # Without the error of floating-point arithmetic (see difference())
+  expect_identical(contrast("difference", 15.6649, 16), -0.3351)
   # The ratio only to a positive value, and neither with a missing one
   expect_null(contrast("ratio", 3, 0))
   expect_null(contrast("ratio", 3, -1))
@@ -279,6 +307,54 @@ test_that("contrast() gives the ratio or the difference of the reference's value
     expect_null(contrast(measure, NULL, 2))
     expect_null(contrast(measure, 3, NULL))
   }
+})
+
+test_that("difference() is the difference of the decimals, without the error of floating point", {
+  skip_if_not_installed("V8")
+  difference <- \(a, b) js("kiadas.difference(%s, %s)", a, b)
+  # Which a - b has where the two are close
+  expect_false(identical(16 - 15.6649, 0.3351))
+  expect_identical(difference(16, 15.6649), 0.3351)
+  expect_identical(difference(15.6649, 16), -0.3351)
+  # However close they are, or however large or small, and also where they're alike
+  expect_identical(difference(16.0001, 16), 1e-4)
+  expect_identical(difference(31234.5678, 31234.5677), 1e-4)
+  expect_identical(difference(0.00123456, 0.00123455), 1e-8)
+  expect_identical(difference(-2.5, 1.25), -3.75)
+  expect_identical(difference(0, 1.23456e-6), -1.23456e-6)
+  # (V8 gives whole numbers as integers)
+  expect_identical(as.numeric(difference(7.3, 7.3)), 0)
+  expect_identical(as.numeric(difference(0, 0)), 0)
+  # Values as the data have them, in pairs close to each other: of 6 significant
+  # digits (the countries' values and the percentages), from 1e-4 to 1e5, and of 4
+  # decimals (the amounts in Mrd Ft). The difference is that of their decimals, as the
+  # nearest double to it: the difference of the integers they are in the unit of their
+  # last decimal (`k` decimals), divided by that
+  set.seed(5831)
+  a6 <- signif(runif(360, 1, 10) * rep(10^(-4:4), length.out = 360), 6)
+  b6 <- signif(a6 * (1 + rnorm(360, 0, 0.05)), 6)
+  k6 <- pmax(5 - floor(log10(a6)), 5 - floor(log10(b6)), 0)
+  a4 <- round(runif(60, 1, 40000), 4)
+  b4 <- round(a4 + rnorm(60, 0, 50), 4)
+  a <- c(a6, a4)
+  b <- c(b6, b4)
+  k <- c(k6, rep(4, 60))
+  exact <- (round(a * 10^k) - round(b * 10^k)) / 10^k
+  expect_identical(js("%s.map(function(p) { return kiadas.difference(p[0], p[1]); })",
+                      cbind(a, b)), exact)
+  # Which a - b mostly isn't
+  expect_gt(sum(a - b != exact), 300)
+  # And the differences of such differences, of values of the same size (as of the
+  # contrasts of a country in two years, which the contrast charts compare), which the
+  # data files then write with as many digits as they have, and no more
+  i <- 1:180
+  twice <- js(paste0("%s.map(function(p) {",
+                     "  return kiadas.difference(kiadas.difference(p[0], p[1]),",
+                     "                           kiadas.difference(p[2], p[3]));",
+                     "})"), cbind(a6[i], b6[i], a6[i + 180], b6[i + 180]))
+  k2 <- pmax(k6[i], k6[i + 180])
+  expect_identical(twice, (round(exact[i] * 10^k2) - round(exact[i + 180] * 10^k2)) / 10^k2)
+  expect_identical(as.numeric(sprintf("%.15g", twice)), as.numeric(sprintf("%.12g", twice)))
 })
 
 test_that("viewData() takes the data of the measure shown, then those of the comparison", {
@@ -337,12 +413,14 @@ test_that("comparison() compares by the method that `methodOf` gives, else by it
          delete document.getElementById;
        }
      })(%s, %s, %s)", display, method, buttons)
+  # The differences exactly those of the decimals (see difference()), which 0.8 - 0.64
+  # isn't in floating-point arithmetic
   expect_identical(compared("relative", "difference")$display, "relativeDifference")
-  expect_equal(compared("relative", "difference")$value, 0.8 - 0.64)
+  expect_identical(compared("relative", "difference")$value, 0.16)
   expect_identical(compared("relative", "ratio")$display, "relative")
   expect_equal(compared("relative", "ratio")$value, 0.8 / 0.64)
   expect_identical(compared("previous", "difference")$display, "previousDifference")
-  expect_equal(compared("previous", "difference")$value, 0.64 - 0.8)
+  expect_identical(compared("previous", "difference")$value, -0.16)
   expect_identical(compared("previous", "ratio")$display, "previous")
   expect_equal(compared("previous", "ratio")$value, 0.64 / 0.8)
   # Shown as they are, nothing is compared, whatever the method
@@ -350,7 +428,7 @@ test_that("comparison() compares by the method that `methodOf` gives, else by it
   expect_null(compared("value", "difference")$value)
   # Without `methodOf`, by the radio buttons of the method, or else by the ratios
   expect_identical(compared("relative", buttons = "difference")$display, "relativeDifference")
-  expect_equal(compared("relative", buttons = "difference")$value, 0.8 - 0.64)
+  expect_identical(compared("relative", buttons = "difference")$value, 0.16)
   expect_identical(compared("relative")$display, "relative")
   expect_equal(compared("relative")$value, 0.8 / 0.64)
 })

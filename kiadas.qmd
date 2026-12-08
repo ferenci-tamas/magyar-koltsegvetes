@@ -438,6 +438,44 @@ country_contrast_chart(
 
 (Amennyiben bázisévhez vagy előző évhez viszonyítunk, akkor felmerül a kérdés, hogy ezt mivel tesszük: hányadossal vagy különbséggel? A fenti ábránál ez a választás automatikus: mindig azzal viszonyít, ami az összevetés módszere is, tehát ha különbséggel vetünk össze, akkor a bázisévhez és az előző évhez viszonyítás is automatikusan különbséggel történik, ha hányadossal vetünk össze, akkor hányadossal. Ezek a legtisztábban értelmezhető kombinációk, a másik két, vegyes kombináció -- hányadosok viszonyítása különbséggel, különbségek viszonyítása hányadossal -- elég sok kérdést és problémát vetne fel.)
 
+Az egyetlen probléma itt is az, hogy ha nagyon sok országot bekapcsolunk, akkor az ábra könnyen áttekinthetetlenné válik. Erre az esetre itt is jobb a hőtérkép:
+
+```{r}
+country_contrast_heatmap(
+  c("GDP" = "propgdp", "Összes kiadás" = "prop", "Főcsoport kiadásai" = "propParent"),
+  axis_name = list(
+    ratio = c("Magyarország kiadása a GDP arányában\n[az összehasonlítási alap többszörösében]",
+              "Magyarország kiadása az összes kiadás arányában\n[az összehasonlítási alap többszörösében]",
+              "Magyarország kiadása a főcsoport kiadásainak\narányában [az összehasonlítási alap többszörösében]"),
+    difference = c("Magyarország többlete a GDP %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]",
+                   "Magyarország többlete az összes kiadás %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]",
+                   "Magyarország többlete a főcsoport kiadásainak %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]")
+  ),
+  relative_axis_name = list(
+    ratio = c("Magyarország kiadása a GDP arányában,\naz összehasonlítási alap többszörösében\n[a bázisévi érték többszörösében]",
+              "Magyarország kiadása az összes kiadás arányában,\naz összehasonlítási alap többszörösében\n[a bázisévi érték többszörösében]",
+              "Magyarország kiadása a főcsoport kiadásainak\narányában, az összehasonlítási alap\ntöbbszörösében [a bázisévi érték többszörösében]"),
+    difference = c("Magyarország többlete a GDP %-ában,\naz összehasonlítási alaphoz képest\n[eltérés a bázisévtől, százalékpont]",
+                   "Magyarország többlete az összes kiadás %-ában,\naz összehasonlítási alaphoz képest\n[eltérés a bázisévtől, százalékpont]",
+                   "Magyarország többlete a főcsoport kiadásainak\n%-ában, az összehasonlítási alaphoz képest\n[eltérés a bázisévtől, százalékpont]")
+  ),
+  previous_axis_name = list(
+    ratio = c("Magyarország kiadása a GDP arányában,\naz összehasonlítási alap többszörösében\n[az előző évi érték többszörösében]",
+              "Magyarország kiadása az összes kiadás arányában,\naz összehasonlítási alap többszörösében\n[az előző évi érték többszörösében]",
+              "Magyarország kiadása a főcsoport kiadásainak\narányában, az összehasonlítási alap\ntöbbszörösében [az előző évi érték többszörösében]"),
+    difference = c("Magyarország többlete a GDP %-ában,\naz összehasonlítási alaphoz képest\n[eltérés az előző évtől, százalékpont]",
+                   "Magyarország többlete az összes kiadás %-ában,\naz összehasonlítási alaphoz képest\n[eltérés az előző évtől, százalékpont]",
+                   "Magyarország többlete a főcsoport kiadásainak\n%-ában, az összehasonlítási alaphoz képest\n[eltérés az előző évtől, százalékpont]")
+  ),
+  unit = "%",
+  var_label = "Arányosítás:",
+  title = "Magyarország kiadásai az európai uniós országokéhoz képest",
+  relative_title = "Magyarország kiadásai az európai uniós országokéhoz képest, a bázisévhez viszonyítva",
+  previous_title = "Magyarország kiadásai az európai uniós országokéhoz képest, az előző évhez viszonyítva",
+  base_year = BaseYear
+)
+```
+
 A másik lehetőség az előbbi fordítottja: az idő-dimenziót kapcsoljuk ki (egy konkrét évet kiválasztva), és a kategória-dimenziót tartjuk meg. Hogyan ábrázoljuk a különböző kategóriákat? Használhatjuk az összetételre már alkalmazott megoldást; itt is érvényesülni fog az az előny -- csak immár országok között, nem évek között -- hogy a teljes kiadás arányában (vagy az alcsoportok esetén a főcsoportjuk arányában) ábrázolásnál az oszlopok mindig 100%-ot fognak kiadni, tehát valóban, látványosan összetételről van szó, GDP-arányos ábrázolásnál pedig az újraelosztási ráta rajzolódik ki:
 
 ```{r}

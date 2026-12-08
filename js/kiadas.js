@@ -153,8 +153,9 @@ window.kiadas = (function() {
     // `plotted`. A country_lines_chart() or a country_heatmap() that switches
     // between the values and comparing them (see kiadas.countryYears() in
     // js/country.js) only tells what it shows, `display`, and the base year, as its
-    // other parts only need those, and a country_contrast_chart() also the measure
-    // of the contrast it shows, `contrast`: 'ratio' or 'difference'.
+    // other parts only need those, and a country_contrast_chart() or a
+    // country_contrast_heatmap() also the measure of the contrast it shows,
+    // `contrast`: 'ratio' or 'difference'.
     // A country_waterfall_chart() (see kiadas.countryWaterfall() there) gives the
     // rows of the table of the data it shows, the header first, `table`, which its
     // data files then have, and the description of its values for screen readers,
@@ -179,8 +180,8 @@ window.kiadas = (function() {
     // comparison it shows with its view's `display` (see showView()), as a
     // country_waterfall_chart() tells whether it shows a waterfall or bars, and
     // data.modes has, by those, the data that differ then; a
-    // country_contrast_chart() also tells the measure of the contrast it shows (see
-    // viewData()). A function that returns them, kept up to date with the view (by
+    // country_contrast_chart() or a country_contrast_heatmap() also tells the measure
+    // of the contrast it shows (see viewData()). A function that returns them, kept up to date with the view (by
     // onFilter(), so a hook calls this before it calls onFilter() itself, whose
     // functions then get it updated)
     modeData: function(el, data) {
@@ -192,9 +193,10 @@ window.kiadas = (function() {
     // The data `data` of a render hook as they are for the view `view` of its chart
     // (see showView()): with those of the measure of the contrast it shows,
     // view.contrast, if they differ by that (data.contrasts has them by the measure,
-    // in a country_contrast_chart() in charts.R), and then with those of the
-    // comparison it shows, view.display, if they differ by that (the `modes` of the
-    // data so far has them by the comparison, so a measure may have its own)
+    // in a country_contrast_chart() or a country_contrast_heatmap() in charts.R), and
+    // then with those of the comparison it shows, view.display, if they differ by that
+    // (the `modes` of the data so far has them by the comparison, so a measure may
+    // have its own)
     viewData: function(data, view) {
       var measured = view.contrast && data.contrasts && data.contrasts[view.contrast];
       var d = measured ? Object.assign({}, data, measured) : data;
@@ -202,13 +204,28 @@ window.kiadas = (function() {
       return differing ? Object.assign({}, d, differing) : d;
     },
     // The value `reference` (of the reference country of a country_contrast_chart()
-    // in charts.R) contrasted with `value` (of another country) by the measure
-    // `measure`: their ratio ('ratio'), null unless `value` is positive, or their
-    // difference ('difference'); null if either is missing
+    // or a country_contrast_heatmap() in charts.R) contrasted with `value` (of another
+    // country) by the measure `measure`: their ratio ('ratio'), null unless `value` is
+    // positive, or their difference ('difference', see difference()); null if either
+    // is missing
     contrast: function(measure, reference, value) {
       if (reference == null || value == null) return null;
-      if (measure === 'difference') return reference - value;
+      if (measure === 'difference') return kiadas.difference(reference, value);
       return value > 0 ? reference / value : null;
+    },
+    // `a` less `b`, two values of the data (or their differences), without the error
+    // of floating-point arithmetic, which the data files would show where it doesn't
+    // cancel out (as 16 - 15.6649 is 0.33510000000000062, which they would write as
+    // 0,335100000000001): rounded to the 12th significant digit of the larger of the
+    // two. The error is relative to that, however close the two are, and stays well
+    // below it, while the values have far fewer digits (see country_data() and
+    // round_for_chart() in charts.R), which all stay: so the difference is the one of
+    // their decimals, exactly (as near as a number of JavaScript gets to it)
+    difference: function(a, b) {
+      var size = Math.max(Math.abs(a), Math.abs(b));
+      if (!(size > 0) || !isFinite(size)) return a - b;
+      var decimals = 11 - Math.floor(Math.log10(size));
+      return Number((a - b).toFixed(Math.min(Math.max(decimals, 0), 100)));
     },
     // The comparison of the values of a chart with those of a base year or of the
     // previous year, with the controls of comparison_filters() in charts.R, which
@@ -222,10 +239,10 @@ window.kiadas = (function() {
     // those with the id data.methodId, which switch between comparing them by their
     // ratios and by their differences (without them, by their ratios), unless
     // `methodOf` is given, a function that returns the method instead ('ratio' or
-    // 'difference'), as in a country_contrast_chart() in charts.R, which compares
-    // each measure of its contrast by its own method (so the chart redraws itself
-    // when that changes). The slider
-    // is only shown comparing with the base year, and the radio buttons of the
+    // 'difference'), as in a country_contrast_chart() or a country_contrast_heatmap()
+    // in charts.R, which compares each measure of its contrast by its own method (so
+    // the chart redraws itself when that changes). The slider is only shown comparing
+    // with the base year, and the radio buttons of the
     // method with either comparison (at once too, as the browser may have restored
     // their choices when reloading the page). Whenever the base year or what the
     // chart shows changes, this hides the tooltip of `chart` (see hideTip()), and
@@ -310,15 +327,15 @@ window.kiadas = (function() {
         // in the year `y`, with the value in the year it's compared with, the base
         // year or the year before `y`, which it gets from the function `valueIn` of
         // the year: divided by it (null if that isn't positive) or, for their
-        // differences, less it (null if that's missing); null if `value` is
-        // missing. Null while the values are shown as they are
+        // differences, less it (null if that's missing; see kiadas.difference());
+        // null if `value` is missing. Null while the values are shown as they are
         comparer: function() {
           var compared = against(), less = difference();
           if (!compared) return null;
           return function(y, value, valueIn) {
             if (value == null) return null;
             var reference = valueIn(compared === 'previous' ? String(y - 1) : year);
-            if (less) return reference != null ? value - reference : null;
+            if (less) return reference != null ? kiadas.difference(value, reference) : null;
             return reference > 0 ? value / reference : null;
           };
         }
@@ -363,6 +380,26 @@ window.kiadas = (function() {
         roundingPriority: 'morePrecision', signDisplay: signed ? 'exceptZero' : 'auto'
       });
       return formats[key];
+    },
+    // The lines of `text` broken at its spaces into as few as keep each at most
+    // `width` wide, as `measure` (a function of a line) measures them (a word wider
+    // than that alone on a line), but also at its line breaks ('\n'), which it keeps:
+    // so they make the same text joined by spaces, but for its line breaks. For the
+    // titles of the charts and the names of the axes of the heatmaps, which ECharts
+    // could break into lines too, but wouldn't tell into how many, which decides how
+    // much room they need (see kiadas.chartLayout() in js/layout.js)
+    wrapLines: function(text, width, measure) {
+      return [].concat.apply([], text.split('\n').map(function(line) {
+        return line.split(' ').reduce(function(lines, word) {
+          var last = lines[lines.length - 1];
+          if (last != null && measure(last + ' ' + word) <= width) {
+            lines[lines.length - 1] = last + ' ' + word;
+          } else {
+            lines.push(word);
+          }
+          return lines;
+        }, []);
+      }));
     },
     // Hides the tooltip and the axis pointer of `chart`, and ends any highlighting
     // of its points, as the mouse leaving the chart does. Called whenever its

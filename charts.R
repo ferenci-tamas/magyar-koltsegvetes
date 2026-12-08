@@ -1,7 +1,8 @@
 # The functions that draw the charts of kiadas.qmd (category_chart(),
 # plan_actual_chart(), plan_actual_heatmap(), country_lines_chart(),
-# country_contrast_chart(), country_heatmap(), country_chart(),
-# country_stack_chart() and country_waterfall_chart()), and their helpers. They use
+# country_contrast_chart(), country_heatmap(), country_contrast_heatmap(),
+# country_chart(), country_stack_chart() and country_waterfall_chart()), and their
+# helpers. They use
 # data.table, echarts4r, RawData, HURawData and CategoryPaths, and CountryTable and
 # country_groups (see countries.R), so kiadas.qmd sources this after attaching the
 # packages and defining the data (category_names, plan_actual_labels and
@@ -267,9 +268,10 @@ widget_tags <- function(chart) {
 # y axis, as shown (in one line). In a chart that switches between the values and
 # comparing them (see category_chart()), `modes` has, by the key of each comparison,
 # the `unit` (and maybe the `choiceId`) while it shows that (see kiadas.modeData()
-# in js/kiadas.js). In a country_contrast_chart(), `contrasts` has, by each measure
-# of the contrast, the `unit` of its values, and their `modes`, which take the place
-# of `unit` and `modes` while the chart shows that measure (see kiadas.viewData()).
+# in js/kiadas.js). In a country_contrast_chart() or a country_contrast_heatmap(),
+# `contrasts` has, by each measure of the contrast, the `unit` of its values, and
+# their `modes`, which take the place of `unit` and `modes` while the chart shows
+# that measure (see kiadas.viewData()).
 # A chart whose data hook gives the table of its data itself, as a
 # country_waterfall_chart() does (see kiadas.showView() in js/kiadas.js), has that
 # in the data files instead. The menu's code, kiadas.downloadMenu() in
@@ -570,9 +572,10 @@ per_comparison <- function(comparisons, f) {
   }
 }
 
-# The data that the parts of a country_contrast_chart() are given for each measure
-# of the contrast in `contrasts` (see country_years_setup()), which differ from one
-# to the other: `f` of the measure, and of whether it's the differences of the
+# The data that the parts of a country_contrast_chart() or a
+# country_contrast_heatmap() are given for each measure of the contrast in
+# `contrasts` (see country_years_setup()), which differ from one to the other: `f` of
+# the measure, and of whether it's the differences of the
 # values (`difference`) rather than their ratios, by the key of the measure ("ratio"
 # or "difference"). NULL without contrasts, as in the other charts
 per_contrast <- function(contrasts, f) {
@@ -589,7 +592,8 @@ difference_unit <- function(unit) if (unit == "%") "százalékpont" else unit
 # in a chart of values in `unit`, with `digits` decimals, that compares them by their
 # differences (with `difference = TRUE`) or by their ratios: the ratios have no unit,
 # and need two decimals, and the differences are in difference_unit(), with as many
-# decimals as the values (one, but two for the ratios of a country_contrast_chart())
+# decimals as the values (one, but two for the ratios of a country_contrast_chart()
+# or a country_contrast_heatmap())
 compared_values <- function(difference, unit, digits = 1L) {
   if (difference) {
     list(unit = unit_suffix_for(difference_unit(unit)), digits = digits)
@@ -1235,7 +1239,8 @@ add_category_heatmap <- function(chart, var, axis_name, row_names, unit_suffix,
   # the bottom, labelled with their codes instead of numbers (see relayout() in
   # js/category.js). Its name starts above the rows: centred on the axis, as in the
   # other modes, it would push the plot to the right on phones (ECharts keeps it
-  # within the chart)
+  # within the chart). Its lines too wide for the room beside the plot are broken
+  # (see add_chart_layout())
   chart$x$opts$yAxis <- list(list(
     type = "value", min = 0, max = 1, inverse = TRUE, name = axis_name[[1]],
     nameLocation = "start", nameTextStyle = list(align = "left"),
@@ -1304,10 +1309,10 @@ add_chart_frame <- function(chart, x_name = "Év") {
 # (see category_chart()), `modes` has, by the key of each comparison, the `type`,
 # `unit` and `digits` while it shows that (see kiadas.modeData() in js/kiadas.js);
 # in a country_waterfall_chart(), which switches between a waterfall and bars, the
-# `type` of the bars, by "bars". In a country_contrast_chart(), `contrasts` has, by
-# each measure of the contrast, the `unit` and the `digits` of its values, and their
-# `modes`, which take the place of those while it shows that measure (see
-# kiadas.viewData()). A chart whose data hook describes its values
+# `type` of the bars, by "bars". In a country_contrast_chart() or a
+# country_contrast_heatmap(), `contrasts` has, by each measure of the contrast, the
+# `unit` and the `digits` of its values, and their `modes`, which take the place of
+# those while it shows that measure (see kiadas.viewData()). A chart whose data hook describes its values
 # itself, as a country_waterfall_chart() does (see kiadas.showView() in
 # js/kiadas.js), has that description of them instead
 add_chart_description <- function(chart, type, unit_suffix, fraction_digits,
@@ -1435,7 +1440,11 @@ add_part_legend <- function(chart, shown = NULL) {
 # The title of a category_chart() (see there), if any, from `title` and the choices
 # of its filters (see category_ids() for `ids`), and the room for it, for the legend
 # and, in a heatmap, for its rows, `row_height` px each on average, with the plot
-# at least `min_plot_height` px tall: see below. The title ends with the names of
+# at least `min_plot_height` px tall: see below. A heatmap's y axis is named above
+# the plot, from its left edge (see add_category_heatmap()), so the lines of the name
+# too wide for the room from there to the right edge of the chart (as on phones) are
+# broken at their spaces, and the plot moves down by the room for the lines added
+# (see fitName() in kiadas.chartLayout(), in js/layout.js). The title ends with the names of
 # the main group and of the subgroup chosen (only the main group's for "Összesen")
 # or, showing `parts`, with the name of the main group and the type of data chosen
 # (only the type for "Összesen"), as category_names has them. With
@@ -1902,9 +1911,9 @@ group_names <- setNames(names(country_groups), names(country_groups))
 # category_ids() names them, as add_chart_layout() reads them: of its main group
 # dropdown, of its subgroup dropdown (unless `sub` is FALSE), of the radio buttons of
 # its columns, with `contrast = TRUE` of the radio buttons of the measure of the
-# contrast (in a country_contrast_chart()), with `compare = TRUE` of the radio
-# buttons that switch between the values and comparing them, and of those of the
-# method of the comparison (see comparison_filters()), of the slider of its year
+# contrast (in a country_contrast_chart() or a country_contrast_heatmap()), with
+# `compare = TRUE` of the radio buttons that switch between the values and comparing
+# them, and of those of the method of the comparison (see comparison_filters()), of the slider of its year
 # (`base`, unless `year` is FALSE; comparing the values, of the base year), of its
 # download menu, and of the chart itself
 country_ids <- function(id, sub = TRUE, year = TRUE, compare = FALSE, contrast = FALSE) {
@@ -2129,8 +2138,9 @@ country_values_dependency <- function(id, values) {
 # no subgroup dropdown: the main group dropdown offers "Összesen" first, for the
 # whole made up of the main groups, and the radio buttons only offer the columns
 # relative to the main group while a main group is chosen. With a `contrast`, as in a
-# country_contrast_chart(), the radio buttons of the columns are followed by those of
-# the measure of the contrast, labelled `contrast_label`: the ratios ("ratio",
+# country_contrast_chart() or a country_contrast_heatmap(), the radio buttons of the
+# columns are followed by those of the measure of the contrast, labelled
+# `contrast_label`: the ratios ("ratio",
 # "Hányados") or the differences ("difference", "Különbség"), at first at
 # `contrast`. With `switchable = TRUE`,
 # as in a country_lines_chart() that compares the values, the controls of the
@@ -2493,9 +2503,10 @@ country_lines_block <- function(s, title, var, var_label, ...) {
   country_years_block(s, chart, var, var_label, ...)
 }
 
-# What a country_lines_chart(), a country_contrast_chart() and a country_heatmap()
-# share, as they show the values of the countries over the years with the same
-# controls (see there, which describe the arguments): the checks of the arguments, and
+# What a country_lines_chart(), a country_contrast_chart(), a country_heatmap() and a
+# country_contrast_heatmap() share, as they show the values of the countries over the
+# years with the same controls (see there, which describe the arguments): the checks
+# of the arguments, and
 # in a list, what the parts of the chart need: the ids of its elements (`ids`, see
 # country_ids()), its `columns` (`var` without the names), the names of its y axis by
 # column (`axis_name`), its `data` (see country_data()), its `unit`, what follows the
@@ -2509,8 +2520,9 @@ country_lines_block <- function(s, title, var, var_label, ...) {
 # chart_comparisons()), whether by their differences as well (`differences`), and
 # with the previous year (`previous`), what it shows at first (`display`), and the
 # base year at first (`base_year`).
-# With a `reference` (a country's code), as in a country_contrast_chart(), the chart
-# shows the reference's values contrasted with those of each other country, by the
+# With a `reference` (a country's code), as in a country_contrast_chart() or a
+# country_contrast_heatmap(), the chart shows the reference's values contrasted with
+# those of each other country, by the
 # measure chosen, at first `contrast`, and compares each measure by its own method
 # (see country_contrast_chart()): the names of the axes (`axis_name`, and those of the
 # comparisons with the base year and with the previous year, `relative_axis_name` and
@@ -2613,10 +2625,10 @@ country_years_setup <- function(var, axis_name, unit, highlight, first, base_yea
 
 # Adds the data hook `hook` (the name of its code in js/country.js) of a chart of the
 # countries over the years (see country_years_setup() for `s`), which draws, with
-# what a country_lines_chart() and a country_heatmap() share (see
-# kiadas.countryYears() there), the values of the countries s$order$all (in that
-# order) for the category chosen with the dropdowns (the main group itself if the
-# subgroup dropdown is at "Összesen"), in the column chosen with the radio buttons
+# what the lines of a country_lines_chart() and the cells of a country_heatmap()
+# share (see kiadas.countryYears() there), the values of the countries s$order$all
+# (in that order) for the category chosen with the dropdowns (the main group itself if
+# the subgroup dropdown is at "Összesen"), in the column chosen with the radio buttons
 # (or in the only one of s$columns), over the years with a value for the category in
 # the column for any country, with the y axis named after the column, in s$axis_name.
 # In a chart that switches between the values and comparing them, the radio buttons
@@ -2631,18 +2643,17 @@ country_years_setup <- function(var, axis_name, unit, highlight, first, base_yea
 # (`axisNames`), the `unit` and the `digits` of the values in the tooltip (see
 # compared_values()), and `compared` of the comparison, a function of whether it's
 # with the base year (`base`) and whether it's by the differences (`difference`).
-# In a country_contrast_chart(), the values drawn are the reference's
-# contrasted with those of each country, by the measure chosen with the radio buttons
-# s$ids$contrast (see kiadas.contrast() in js/kiadas.js), over the years with a value
-# of the reference and of another country, and compared, while they're compared, by
-# the method of the measure (see country_contrast_chart()). The data of the hook
-# that differ by the measure (`contrasts`, by its key: see kiadas.viewData()) are
-# then those of its
-# values: the names of the y axis by column, their unit and decimals (see
-# country_years_setup()), and `compared` of the values as if they were the
-# comparisons by the differences (`difference`) or by the ratios (with `base` NA);
-# and their `modes`, which take the place of the others. The
-# data of the hook end with `data`, those of its own chart. The chart tells its other
+# In a country_contrast_chart() or a country_contrast_heatmap(), the values drawn are
+# the reference's contrasted with those of each country, by the measure chosen with
+# the radio buttons s$ids$contrast (see kiadas.contrast() in js/kiadas.js), over the
+# years with a value of the reference and of another country, and compared, while
+# they're compared, by the method of the measure (see country_contrast_chart()). The
+# data of the hook that differ by the measure (`contrasts`, by its key: see
+# kiadas.viewData()) are then those of its values: the names of the y axis by column,
+# their unit and decimals (see country_years_setup()), and `compared` of the values
+# as if they were the comparisons by the differences (`difference`) or by the ratios
+# (with `base` NA); and their `modes`, which take the place of the others. The data
+# of the hook end with `data`, those of its own chart. The chart tells its other
 # parts what it shows, as a category_chart() does (see kiadas.showView())
 add_country_years <- function(chart, s, hook, compared, data) {
   # The data that differ by the comparison, of values in `unit` with `digits`
@@ -2689,11 +2700,12 @@ add_country_years <- function(chart, s, hook, compared, data) {
 # country_years_setup() for `s`), of the columns `var`, as country_block() makes it
 # (which `...` go to): after the controls of country_filters(), at first at
 # Egészségügy as a whole, as in a country_chart(), with the radio buttons of the
-# columns labelled `var_label`, in a country_contrast_chart() the radio buttons of the
-# measure of the contrast, labelled `contrast_label`, at first at s$contrast (the
-# data files then have the unit of the measure shown, and are also named after it),
-# and in a chart that switches between the values and
-# comparing them, the controls of the comparison, at first at s$display (while it
+# columns labelled `var_label`, in a country_contrast_chart() or a
+# country_contrast_heatmap() the radio buttons of the measure of the contrast,
+# labelled `contrast_label`, at first at s$contrast (the data files then have the unit
+# of the measure shown, and are also named after it), and in a chart that switches
+# between the values and comparing them, the controls of the comparison, at first at
+# s$display (while it
 # compares them, its data files have the unit of the values compared: see
 # comparison_downloads())
 country_years_block <- function(s, chart, var, var_label, contrast_label = NULL, ...) {
@@ -2775,9 +2787,11 @@ add_country_lines <- function(chart, s) {
 # add_country_heatmap()). As in category_chart(), each call has its own element ids
 # (made from `id`, which by default tells what it compares, so that the charts of
 # the same column don't share them), and the chart is only drawn once it comes near
-# the viewport, then starting from the current choices of its controls. The helper
-# below, what it shares with a country_lines_chart() (see country_years_setup()), and
-# the helpers of country_chart() and of category_chart() make its parts
+# the viewport, then starting from the current choices of its controls. The helpers
+# below (country_heatmap_block(), which it shares with a country_contrast_heatmap(),
+# and add_country_heatmap()), what it shares with a country_lines_chart() (see
+# country_years_setup()), and the helpers of country_chart() and of category_chart()
+# make its parts
 country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL,
                             highlight = "HU",
                             top = c(highlight, "EU27", "EU15", "EU11", "V4"),
@@ -2795,8 +2809,67 @@ country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL
                            relative_axis_name, relative_title, difference_axis_name,
                            previous_axis_name, previous_difference_axis_name,
                            previous_title, display, id)
-  # The names of the rows, from the top. They're also the rows' values on the y axis,
-  # by which the data files and the description for screen readers name the rows
+  country_heatmap_block(s, title, var, var_label)
+}
+
+# The filters and the heatmap of how Hungary's spending on a category of COFOG
+# compared with that of each other country (or group of countries: see group_names)
+# over the years, as the lines of a country_contrast_chart() show it (see there), in
+# the column `var`: a row for each country but `reference` (by its code), labelled by
+# its name, and a column for each year with a value of the reference and of any other
+# country, with each cell coloured by the reference's value in the year contrasted
+# with the country's, by their ratio or by their difference, as radio buttons
+# labelled `contrast_label` choose, at first `contrast`. Where either has no value (or
+# for the ratio, the country's value isn't positive), the cell is left empty. As the
+# contrasts compare two values, the cells are coloured as those of a country_heatmap()
+# that compares the values (see add_country_heatmap()): the ratios on a log scale,
+# from red at 1/2 (the reference's value is half the country's) through light grey at
+# 1 (the two are on a par) to blue at 2 (twice the country's), and the differences on
+# a linear scale symmetric around 0, with the values beyond in the colours at the
+# ends. The rows of `top` (by their codes) come first, from the top, in their order,
+# and the others after them, in alphabetical order, as in a country_heatmap(), and no
+# row is highlighted. Its other controls, and what they do, are those of a
+# country_contrast_chart() (see there, which describes the other arguments), but
+# comparing the contrasts with a base year or with the previous year, the cells are
+# coloured as those of a country_heatmap() compared by the method of the measure. The
+# helpers of a country_heatmap() (country_heatmap_block() and add_country_heatmap())
+# and what it shares with a country_contrast_chart() (see country_years_setup()) make
+# its parts
+country_contrast_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL,
+                                     reference = "HU",
+                                     top = c("EU27", "EU15", "EU11", "V4"),
+                                     contrast = c("ratio", "difference"),
+                                     contrast_label = "Magyarország összevetése:",
+                                     base_year = NULL, relative_axis_name = NULL,
+                                     relative_title = title, previous_axis_name = NULL,
+                                     previous_title = title,
+                                     display = c("value", "relative", "previous"),
+                                     id = paste0(var[[1]], "_country_contrast_heatmap",
+                                                 if (!is.null(relative_axis_name)) {
+                                                   "_switch"
+                                                 },
+                                                 if (!is.null(previous_axis_name)) {
+                                                   "_previous"
+                                                 })) {
+  contrast <- match.arg(contrast)
+  display <- match.arg(display)
+  # As in a country_contrast_chart(), without the names of the axes of the comparisons
+  # by the differences, as each measure is compared by its own method
+  s <- country_years_setup(var, axis_name, unit, NULL, top, base_year,
+                           relative_axis_name, relative_title, NULL,
+                           previous_axis_name, NULL, previous_title, display, id,
+                           reference = reference, contrast = contrast)
+  country_heatmap_block(s, title, var, var_label, contrast_label = contrast_label)
+}
+
+# The HTML of a country_heatmap() or a country_contrast_heatmap() (see there, and
+# country_years_setup() for `s`), titled `title`, of the columns `var` (chosen with
+# radio buttons labelled `var_label`, if there are several), as country_years_block()
+# makes it (which `...` go to)
+country_heatmap_block <- function(s, title, var, var_label, ...) {
+  # The names of the rows, from the top (in a contrast heatmap, without the reference,
+  # which has no row). They're also the rows' values on the y axis, by which the data
+  # files and the description for screen readers name the rows
   rows <- s$order$all
   row_names <- as.list(setNames(rows, rows))
   
@@ -2814,8 +2887,9 @@ country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL
   # add_category_heatmap()
   chart$x$opts$xAxis <- list(list(type = "category", boundaryGap = TRUE,
                                   axisLine = list(show = FALSE)))
-  # Every row is labelled, the highlighted one in bold, as in a country_chart(). The
-  # name of the axis starts above the rows, as in add_category_heatmap()
+  # Every row is labelled, the highlighted one (if any) in bold, as in a
+  # country_chart(). The name of the axis starts above the rows, as in
+  # add_category_heatmap()
   chart$x$opts$yAxis <- list(list(
     type = "category", data = as.list(rows), inverse = TRUE, name = s$axis_name[[1]],
     nameLocation = "start", nameTextStyle = list(align = "left"),
@@ -2843,20 +2917,30 @@ country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL
                                        label = "value.country")) |>
     add_chart_frame() |>
     add_country_heatmap(s, heatmap_sizes) |>
-    add_chart_description("Hőtérkép", s$unit_suffix, s$fraction_digits, row_names,
-                          rows_name = "országok és országcsoportok",
-                          modes = comparison_descriptions(s$comparisons, unit)) |>
+    # In a contrast heatmap, in the unit and with the decimals of the measure shown,
+    # as in a country_contrast_chart()
+    add_chart_description(
+      "Hőtérkép", s$unit_suffix, s$fraction_digits, row_names,
+      rows_name = "országok és országcsoportok",
+      modes = if (is.null(s$contrasts)) comparison_descriptions(s$comparisons, s$unit),
+      contrasts = per_contrast(s$contrasts, \(k, difference) {
+        list(unit = unit_suffix_for(k$unit), digits = k$digits,
+             modes = comparison_descriptions(k$comparisons, k$unit, k$digits))
+      })
+    ) |>
     # The title names the chosen main group and subgroup, as in a country_chart(),
-    # and comparing with the base year, the base year
+    # and comparing with the base year, the base year (the same for the measures of a
+    # contrast heatmap)
     add_chart_layout(title, s$ids, row_height = heatmap_sizes$row,
                      min_plot_height = heatmap_sizes$plot,
                      modes = comparison_layouts(s$comparisons))
   
-  country_years_block(s, chart, var, var_label, row_names = row_names)
+  country_years_block(s, chart, var, var_label, row_names = row_names, ...)
 }
 
-# The cells of a country_heatmap() (see there, and country_years_setup() for `s`), of
-# the values that add_country_years() draws: in the rows of the countries s$order$all
+# The cells of a country_heatmap() or a country_contrast_heatmap() (see there, and
+# country_years_setup() for `s`), of the values that add_country_years() draws (in a
+# contrast heatmap, the contrasts): in the rows of the countries s$order$all
 # (the categories of the y axis), a cell for each year in which the country has a
 # value. The cells are coloured by their values, along viridis from light (the
 # smallest) to dark (the largest), on a linear scale from the 5th to the 95th
@@ -2882,7 +2966,12 @@ country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL
 # from 0.8 to 1.25 for the previous year (see ratio_scales), and the differences on a
 # linear scale symmetric around 0 (see kiadas.divergingColoring() in js/kiadas.js), as
 # the data that differ then say (`linear` and `ratioScale`, as in
-# add_category_heatmap())
+# add_category_heatmap()). The contrasts of a country_contrast_heatmap() compare two
+# values themselves, so its cells are always coloured so: the contrasts as the
+# comparisons with the base year by the same method (the ratios from 1/2 to 2, and
+# the differences on a linear scale), and their comparisons as those of the values
+# (see kiadas.countryHeatmap() in js/country.js). Its data then have none of the
+# colours of the values themselves
 add_country_heatmap <- function(chart, s, sizes) {
   # Its pieces are set in js/country.js, before any cell is drawn. Its own legend
   # can't label a gradient between its ends, so it's hidden, as in
@@ -2890,16 +2979,23 @@ add_country_heatmap <- function(chart, s, sizes) {
   chart$x$opts$visualMap <- list(list(
     type = "piecewise", show = FALSE, seriesIndex = 0, dimension = "value"
   ))
+  contrasted <- !is.null(s$contrasts)
   add_country_years(chart, s, "kiadas.countryHeatmap",
-                    \(base, difference) comparison_coloring(base, difference, s$columns),
-                    c(list(colors = as.list(sequential_colors$colors),
-                           # The largest tick there may be (see above)
-                           scaleMax = if (s$unit == "%") 100,
-                           scale = list(height = sizes$scale,
-                                        stops = sequential_colors$stops)),
+                    # The contrasts themselves (with `base` NA: see add_country_years())
+                    # as the comparisons with the base year
+                    \(base, difference) {
+                      comparison_coloring(is.na(base) || base, difference, s$columns)
+                    },
+                    c(if (!contrasted) {
+                        list(colors = as.list(sequential_colors$colors),
+                             # The largest tick there may be (see above)
+                             scaleMax = if (s$unit == "%") 100)
+                      },
+                      list(scale = c(list(height = sizes$scale),
+                                     if (!contrasted) list(stops = sequential_colors$stops))),
                       # The colours of the comparisons, and of the bar of their scale,
                       # and the scale of the ratios to the base year
-                      if (s$switchable) {
+                      if (s$switchable || contrasted) {
                         list(divergingColors = as.list(diverging_colors$colors),
                              divergingStops = diverging_colors$stops,
                              ratioScale = ratio_scales$base)

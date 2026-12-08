@@ -192,21 +192,11 @@ kiadas.chartLayout = function(el, x, data) {
   var legendBottoms = (option.legend || []).map(function(legend) {
     return legend.bottom;
   });
+  // What measures the lines of the title, and of the name of the y axis of a
+  // heatmap, which are broken into lines here (see kiadas.wrapLines()): the width of
+  // `text` in the font of `context`
   var context = document.createElement('canvas').getContext('2d');
-
-  // ECharts could wrap the title too, but wouldn't tell into how many
-  // lines, which decides how much room the title needs
-  function wrap(text, width) {
-    return text.split(' ').reduce(function(lines, word) {
-      var last = lines[lines.length - 1];
-      if (last && context.measureText(last + ' ' + word).width <= width) {
-        lines[lines.length - 1] = last + ' ' + word;
-      } else {
-        lines.push(word);
-      }
-      return lines;
-    }, []);
-  }
+  function measure(text) { return context.measureText(text).width; }
 
   // The end of the title, for the choices of the filters (see add_chart_layout()),
   // by the names of the categories (see category_names in charts.R): of the main
@@ -308,6 +298,44 @@ kiadas.chartLayout = function(el, x, data) {
       (height - gridTop - gridBottom);
   }
 
+  // In a heatmap, the name of the y axis, which tells what the colours show, is
+  // above the plot, from its left edge (see add_category_heatmap() in charts.R), so
+  // its lines may be wider than the room from there to the right edge of the chart,
+  // as on phones beside the names of the countries of a country_heatmap(). Those are
+  // broken at their spaces into lines that fit, 10px from the edge (as the title is
+  // from the other one), and the plot moves down by the room for the lines added
+  // (see update()), so that the name stays as far from the title as it was.
+  // `givenName` is the name as the part of the chart that set it gave it, and
+  // `shownName` the name as it's shown
+  var givenName = null, shownName = null;
+
+  // The height of `text` in the font `font`, as ECharts lays it out
+  function textHeight(text, font) {
+    return new echarts.graphic.Text({ style: { text: text, font: font } })
+      .getBoundingRect().height;
+  }
+
+  // Breaks the name of the y axis of a heatmap into lines that fit the room it has
+  // now (see above): the name given before, unless it has been set anew since.
+  // Returns how many px taller that makes it. (The data files and the description
+  // for screen readers give the name in one line, so they stay the same.) With
+  // ECharts' lazyUpdate, as other parts of the chart may change it at the same time
+  // (see kiadas.onFilter())
+  function fitName() {
+    var model = chart.getModel(), axis = model.getComponent('yAxis');
+    var name = axis.get('name') || '';
+    if (name !== shownName) givenName = name;
+    var font = axis.getModel('nameTextStyle').getFont();
+    var left = model.getComponent('grid').coordinateSystem.getRect().x;
+    context.font = font;
+    shownName = kiadas.wrapLines(givenName, chart.getWidth() - left - 10, measure)
+      .join('\n');
+    if (shownName !== name) {
+      chart.setOption({ yAxis: { name: shownName } }, { lazyUpdate: true });
+    }
+    return textHeight(shownName, font) - textHeight(givenName, font);
+  }
+
   // Sets the options `options` of the legend with the index `index` (leaving the
   // others as they are)
   function setLegend(index, options) {
@@ -359,6 +387,9 @@ kiadas.chartLayout = function(el, x, data) {
     fitLegend();
     var layout = legendLayout(), legendRoom = layout.room, titleRoom = 0;
     var rowsRoom = data.rowHeight ? rowsExtra() : 0;
+    // In a heatmap, the room for the lines that the name of its y axis is broken
+    // into (see fitName())
+    var nameRoom = data.rowHeight ? fitName() : 0;
     // The plot is moved up by the room for the legends, and so are its outer
     // bounds, within which ECharts keeps the labels of the axes by shrinking
     // the plot, so that labels that reach below the room for them (as the
@@ -382,28 +413,32 @@ kiadas.chartLayout = function(el, x, data) {
       // Clear of the download button in the top right corner, by as much as
       // the title is from the left edge
       var right = download.getBoundingClientRect().left - el.getBoundingClientRect().left;
-      var lines = wrap(text, right - 20);
+      var lines = kiadas.wrapLines(text, right - 20, measure);
       titleRoom = lines.length * lineHeight;
       options.title = {
         id: 'category', text: lines.join('\n'), left: 10, top: 5,
         textStyle: { fontSize: fontSize, fontWeight: 'bold', lineHeight: lineHeight }
       };
-      options.grid.top = gridTop + titleRoom;
     }
+    // The plot moves down by the room for the title (but not while the title waits
+    // for the dropdowns) and for the lines added to the name of the y axis
+    if (text != null || !d.title) options.grid.top = gridTop + titleRoom + nameRoom;
     // The colour scale of a heatmap starts at the top of the plot
     if (data.rowHeight) {
-      options.graphic = { elements: [{ id: 'colorScale', top: gridTop + titleRoom }] };
+      options.graphic = {
+        elements: [{ id: 'colorScale', top: gridTop + titleRoom + nameRoom }]
+      };
     }
     // Drawn by resize() below, or else in the next frame, so that the chart is
     // only redrawn once
     chart.setOption(options, { lazyUpdate: true });
-    // The chart grows by the room for the two, so that the plot keeps its
+    // The chart grows by the room for these, so that the plot keeps its
     // size (in a heatmap, the size its rows need). (The size is given
     // explicitly, as ECharts would otherwise keep using the one htmlwidgets
     // last gave it when the window was resized.) Only resized if its size
     // changed, as ECharts then forgets what the mouse is over, and wouldn't end
     // the highlighting that hovering it started when the mouse leaves it
-    el.style.height = height + titleRoom + legendRoom + rowsRoom + 'px';
+    el.style.height = height + titleRoom + nameRoom + legendRoom + rowsRoom + 'px';
     if (chart.getWidth() !== el.clientWidth || chart.getHeight() !== el.clientHeight) {
       chart.resize({ width: el.clientWidth, height: el.clientHeight });
       // ECharts then lays out the legend anew, for the new height (a vertical
@@ -440,6 +475,27 @@ kiadas.chartLayout = function(el, x, data) {
   });
   el.addEventListener('filter', schedule);
   window.addEventListener('resize', schedule);
+  // In a heatmap, also whenever another part of the chart names its y axis anew:
+  // the data hook as it draws the chart, or kiadas.columnChoice(), which then tell
+  // the other parts so with a 'filter' or a 'column' event. The name is broken into
+  // lines at once (see fitName()), so that the chart is never drawn with it
+  // unbroken; the room for it follows with the rest of the layout
+  if (data.rowHeight) {
+    el.addEventListener('filter', fitName);
+    el.addEventListener('column', function() {
+      fitName();
+      schedule();
+    });
+  }
   // And at once, so that the chart is laid out before it's first shown
   update();
+  // Or if another part of a heatmap names its y axis without telling so (as the data
+  // hook of a country_heatmap() of several columns that doesn't switch between the
+  // values and comparing them: see kiadas.countryYears() in js/country.js), once
+  // the chart has been drawn with it
+  if (data.rowHeight) {
+    chart.on('rendered', function() {
+      if (chart.getModel().getComponent('yAxis').get('name') !== shownName) schedule();
+    });
+  }
 };

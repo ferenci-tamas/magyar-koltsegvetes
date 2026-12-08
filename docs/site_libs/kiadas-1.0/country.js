@@ -1,12 +1,12 @@
 // The parts of the charts of the countries, of country_chart(),
 // country_lines_chart(), country_contrast_chart(), country_heatmap(),
-// country_stack_chart() and country_waterfall_chart() in charts.R: their bars, lines,
-// cells and columns (countryBars, countryLines, countryHeatmap, countryStacks,
-// countryWaterfall). Each is the render hook of the function of charts.R that it's
-// named after (add_country_bars() and so on), which describes what it does:
-// htmlwidgets calls it with the chart's element `el`, its data `x`, and the hook's
-// `data`. countryLines and countryHeatmap share what they have in common
-// (countryYears)
+// country_contrast_heatmap(), country_stack_chart() and country_waterfall_chart() in
+// charts.R: their bars, lines, cells and columns (countryBars, countryLines,
+// countryHeatmap, countryStacks, countryWaterfall). Each is the render hook of the
+// function of charts.R that it's named after (add_country_bars() and so on), which
+// describes what it does: htmlwidgets calls it with the chart's element `el`, its
+// data `x`, and the hook's `data`. countryLines and countryHeatmap share what they
+// have in common (countryYears)
 
 // The render hook of add_country_bars()
 kiadas.countryBars = function(el, x, data) {
@@ -80,7 +80,8 @@ kiadas.countryBars = function(el, x, data) {
 // whenever the controls change what the chart shows, after hiding the tooltip (see
 // kiadas.hideTip()). `draw` gets what to draw: `years`, those with a value for any
 // country (as the keys of an object, they come in ascending order) or, in a
-// country_contrast_chart(), for the reference and any other country; values(i), the
+// country_contrast_chart() or a country_contrast_heatmap() (a contrast chart), for the
+// reference and any other country; values(i), the
 // values of the country at the position i among the countries of the data in each of
 // those years (null where it has none), in a contrast chart the reference's values
 // contrasted with them by the measure chosen with its radio buttons (see
@@ -263,7 +264,8 @@ kiadas.countryHeatmap = function(el, x, data) {
   // data files and the description list the rows in their order (see
   // add_download_menu()), but none where a country has no value, coloured by the
   // values themselves, up to the largest tick there may be, if any, or by the
-  // comparisons (see add_country_heatmap())
+  // comparisons, as are always the contrasts of a contrast heatmap (with
+  // data.contrasts), which compare two values themselves (see add_country_heatmap())
   kiadas.countryYears(el, data, function(shown) {
     var cells = [];
     data.countries.forEach(function(name, r) {
@@ -273,7 +275,8 @@ kiadas.countryHeatmap = function(el, x, data) {
       });
     });
     var values = cells.map(function(cell) { return cell.value; });
-    var coloring = shown.compared ?
+    var diverging = shown.compared || !!data.contrasts;
+    var coloring = diverging ?
       kiadas.divergingColoring(values, data.divergingColors, shown.d.ratioScale,
                                (shown.d.linear || []).indexOf(shown.column) >= 0) :
       kiadas.sequentialColoring(values, data.colors, data.scaleMax);
@@ -283,7 +286,7 @@ kiadas.countryHeatmap = function(el, x, data) {
       yAxis: { name: shown.d.axisNames[shown.column] },
       visualMap: { pieces: coloring.pieces }
     });
-    drawScale(coloring.ticks, false, shown.compared ? data.divergingStops : undefined);
+    drawScale(coloring.ticks, false, diverging ? data.divergingStops : undefined);
   });
 };
 
