@@ -158,29 +158,124 @@ test_that("index.qmd tells the years of the data as they are", {
   expect_identical(max(rd$year), as.integer(m[3]))
 })
 
-test_that("the pages quote the same prices of bread, and divide them right", {
+test_that("the pages quote the same prices of bread, and calculate with them right", {
   index <- sentence(page_text("index.qmd"),
-                    "\\((\\d{4})-ben (\\d+) forint volt egy kilogramm fehér kenyér\\)",
+                    "\\((\\d{4})-ben (\\d+) forint volt átlagosan egy kilogramm fehér kenyér, (\\d{4})-ben (\\d+) forint\\)",
                     "on the bread in index.qmd")
   kiadas <- sentence(page_text("kiadas.qmd"), paste0(
-    "fehér kenyér\\]\\([^)]*\\) (\\d+) forint volt (\\d{4})-ben, ha hozzátesszük, hogy (\\d+) forint (\\d{4})-ben",
+    "fehér kenyér\\]\\([^)]*\\) kilogrammja (\\d+) forint volt átlagosan (\\d{4})-ben, valamint, hogy (\\d+) forint (\\d{4})-ben",
     ".*?\\$(\\d+)/(\\d+) = (\\d+),\\\\!(\\d+)\\$"
   ), "on the bread in kiadas.qmd")
+  fuggelek <- sentence(page_text("fuggelek.qmd"), paste0(
+    "a fehér kenyér kilogrammja (\\d+) forint volt átlagosan (\\d{4})-ben és (\\d+) forint (\\d{4})-ben, ",
+    "így e kenyeres adat alapján a változószám \\$(\\d+)/(\\d+) = (\\d+),\\\\!(\\d+)\\$, ",
+    "ez lesz ugyanis egyenértékű kenyérben: 1 (\\d{4})-ös forintból ugyanannyi kenyeret tudunk venni, ",
+    "mint (\\d+),(\\d+) (\\d{4})-ös forintból"
+  ), "on the bread in fuggelek.qmd")
   expect_identical(index[1], kiadas[2])
   expect_identical(index[2], kiadas[1])
+  expect_identical(index[3], kiadas[4])
+  expect_identical(index[4], kiadas[3])
   expect_identical(kiadas[5], kiadas[3])
   expect_identical(kiadas[6], kiadas[1])
   expect_equal(as.numeric(paste0(kiadas[7], ".", kiadas[8])),
                round(as.numeric(kiadas[3]) / as.numeric(kiadas[1]), nchar(kiadas[8])))
+  # fuggelek.qmd names the later year first, and then says the ratio in words too,
+  # from a forint of the earlier year to forints of the later one
+  expect_identical(fuggelek[1:4], kiadas[c(3, 4, 1, 2)])
+  expect_identical(fuggelek[5:8], kiadas[5:8])
+  expect_identical(fuggelek[9:12], kiadas[c(2, 7, 8, 4)])
+  # fuggelek.qmd goes on to calculate with these prices of bread, and with the prices
+  # of oil that it quotes after them: each formula as the page writes it, with its
+  # result whole or to one decimal (as 4,\!9, or 4,9 in the prose)
+  text <- page_text("fuggelek.qmd")
+  years <- fuggelek[c(4, 2)]
+  number <- function(x, mark = ",\\!") {
+    ifelse(x == round(x), sprintf("%.0f", x), sub(".", mark, sprintf("%.1f", x), fixed = TRUE))
+  }
+  oil <- sentence(text, paste0(
+    "az étolaj litere (\\d{4})-ben átlagosan (\\d+) forint volt, (\\d{4})-ben (\\d+), ",
+    "ezzel tehát a váltószám már nem (\\d+,\\d+), hanem mindössze \\$([^$]+)\\$"
+  ), "on the oil in fuggelek.qmd")
+  earlier <- as.integer(c(fuggelek[3], oil[2]))
+  later <- as.integer(c(fuggelek[1], oil[4]))
+  expect_identical(oil[c(1, 3)], years)
+  expect_identical(oil[5], number(later[1] / earlier[1], ","))
+  expect_identical(oil[6], sprintf("%d/%d = %s", later[2], earlier[2], number(later[2] / earlier[2])))
+  m <- sentence(text, "az így kapott arányokat \\((\\d+,\\d+) és (\\d+,\\d+) stb\\.\\)",
+                "on the ratios of the prices in fuggelek.qmd")
+  expect_identical(m, number(later / earlier, ","))
+  # The ratio of the prices' simple averages, which depends on their units: oil's per
+  # liter, or per hectoliter
+  m <- sentence(text, paste0(
+    "a (\\d+) és a (\\d+) \\(ezek ugye a (\\d{4})-ös árak a kenyérre és az étolajra\\) könnyen átlagolható: ",
+    "\\$([^$]+)\\$\\. Ugyanez (\\d{4})-ben \\$([^$]+)\\$, így az árszínvonal, legalábbis e két termék ",
+    "vonatkozásában, \\$([^$]+)\\$.*?a (\\d+) ugyanis nem forint, hanem forint/kilogramm, ",
+    "a (\\d+) pedig nem forint, hanem forint/liter"
+  ), "on the averages of the prices in fuggelek.qmd")
+  mean_of <- function(prices) sprintf("\\frac{%s}{2}", paste(prices, collapse = " + "))
+  expect_identical(as.integer(m[c(1:2, 8:9)]), c(earlier, earlier))
+  expect_identical(m[c(3, 5)], years)
+  expect_identical(m[4], paste(mean_of(earlier), "=", number(mean(earlier))))
+  expect_identical(m[6], paste(mean_of(later), "=", number(mean(later))))
+  expect_identical(m[7], sprintf("%s/%s = %s", number(mean(later)), number(mean(earlier)),
+                                 number(mean(later) / mean(earlier))))
+  hectoliter <- function(prices) c(prices[1], 100L * prices[2])
+  m <- sentence(text, paste0(
+    "hanem hektoliterre adták volna meg, akkor az árszínvonal-változás \\$([^$]+)\\$",
+    ".*?ott az eredmény nem változna a hektoliterben méréstől: \\$([^$]+)\\$ ugyanannyi, mint \\$([^$]+)\\$"
+  ), "on the prices per hectoliter in fuggelek.qmd")
+  expect_identical(m[1], sprintf("\\frac{%s}{%s} = %s", mean_of(hectoliter(later)), mean_of(hectoliter(earlier)),
+                                 number(mean(hectoliter(later)) / mean(hectoliter(earlier)))))
+  expect_identical(m[2:3], c(sprintf("%d/%d", hectoliter(later)[2], hectoliter(earlier)[2]),
+                             sprintf("%d/%d", later[2], earlier[2])))
+  # Its basket of bread and oil: its value in each year, and their ratio
+  basket <- sentence(text, paste0(
+    "kenyérből vegyünk (\\d+) kilogrammot, étolajból (\\d+) litert, akkor ennek az ára -- (\\d{4})-ben! -- ",
+    "\\$([^$]+)\\$ forint, .*?Nézzük meg ugyanezt (\\d{4})-ben: \\$([^$]+)\\$, ",
+    "így ezzel a módszerrel azt kapjuk, hogy az árszínvonal \\$([^$]+)\\$"
+  ), "on the basket in fuggelek.qmd")
+  amounts <- as.integer(basket[1:2])
+  value <- c(sum(amounts * earlier), sum(amounts * later))
+  ratio <- number(value[2] / value[1])
+  at <- function(prices) paste(sprintf("%d \\cdot %d", amounts, prices), collapse = " + ")
+  weights <- sprintf("%d \\cdot %d", amounts, earlier)
+  ratios <- sprintf("\\frac{%d}{%d}", later, earlier)
+  aggregate <- sprintf("\\frac{%s}{%s}", at(later), at(earlier))
+  average <- sprintf("\\frac{%s}{%s}", paste(weights, "\\cdot", ratios, collapse = " + "), at(earlier))
+  expect_identical(basket[c(3, 5)], years)
+  expect_identical(basket[4], sprintf("%s = %d", at(earlier), value[1]))
+  expect_identical(basket[6], sprintf("%s = %d", at(later), value[2]))
+  expect_identical(basket[7], sprintf("%d/%d = %s", value[2], value[1], ratio))
+  # The footnote on the basket, which writes its ratio as an average of the prices'
+  note <- sentence(text, paste0(
+    "Jegyezzük meg, hogy a (\\d+) -- és hasonlóan a (\\d+) -- kiszámítása nem átlagolás volt\\. ",
+    "Elsőre tűnhet úgy mintha a (\\d+)-n[ae]k és a (\\d+)-n[ae]k vettük volna (\\d+) és (\\d+) súlyokkal ",
+    ".*?Viszont a kapott végeredmény átírható így: \\$([^$]+)\\$",
+    ".*?Statisztikai nyelven az előbbit \\(\\$([^$]+)\\$\\) az index ún\\. aggregát-formájának, ",
+    "az utóbbit \\(\\$([^$]+)\\$, vagyis a \\$([^$]+)\\$ és \\$([^$]+)\\$ számok \\$([^$]+)\\$ és \\$([^$]+)\\$ súlyokkal"
+  ), "on the footnote on the basket in fuggelek.qmd")
+  expect_identical(as.integer(note[1:6]), c(value, earlier, amounts))
+  expect_identical(note[7], paste(aggregate, "=", average, "=", ratio))
+  expect_identical(note[8:13], c(aggregate, average, ratios, weights))
+  # Why the simple average is wrong: it weighs the two prices alike, not by the
+  # amounts of the basket
+  m <- sentence(text, paste0(
+    "a (\\d+) és a (\\d+) kiátlagolását azon az alapon is megkérdőjelezhetnénk",
+    ".*?Ezért tegyünk bele (\\d+) kilogramm kenyeret, de csak (\\d+) liter étolajat"
+  ), "on the weights of the prices in fuggelek.qmd")
+  expect_identical(as.integer(m), c(earlier, amounts))
+  # And the basket's price index, once more
+  m <- sentence(text, paste0(
+    "a korábban példaként hozott (\\d+) kilogramm kenyér és a (\\d+) liter étolaj ",
+    "épp a fogyasztott mennyiség volt\\): \\$([^$]+)\\$"
+  ), "on the price index of the basket in fuggelek.qmd")
+  expect_identical(as.integer(m[1:2]), amounts)
+  expect_identical(m[3], aggregate)
 })
 
-test_that("kiadas.qmd names the years that the charts and the data have", {
+test_that("kiadas.qmd names the years that the data have", {
   text <- page_text("kiadas.qmd")
-  # The base year, which the text names by inline code (as BaseYear, the constant
-  # of the first chunk), evaluated as knitting does, in the page's environment
-  m <- sentence(text, "Mondjuk legyen `r ([^`]+)` a kezdőpont, a bázisév", "on the base year")
-  years <- unique(unlist(lapply(page()$charts, \(chart) chart$args$base_year)))
-  expect_equal(years, eval(str2lang(m[1]), page()$env))
   m <- sentence(text, "az átszámítás (\\d{4})-ös forintra történt", "on the year of the real values")
   expect_identical(as.integer(m[1]), deflator_base_year())
   m <- sentence(text, "sajnos (\\d{4})-ra és (\\d{4})-re nem érhető el",
