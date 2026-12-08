@@ -39,14 +39,36 @@ mode_meanings <- list(
                    not = "bázisév|előző év|többszörös")
 )
 
+# What the axis names of a contrast chart (country_contrast_chart() in charts.R) must
+# say of the measure of the contrast, besides naming the reference country: a pattern
+# the name must match (`must`), one it mustn't (`not`), and the phrase that says what
+# the values are relative to (`phrase`), which may have the words of a comparison
+# (as "többszörösében" or "eltérés"), so the test of the comparison leaves it out
+contrast_meanings <- list(
+  ratio = list(must = "az összehasonlítási alap többszörösében", not = "többlet",
+               phrase = "az összehasonlítási alap többszörösében"),
+  difference = list(must = "többlete.*összehasonlítási alap",
+                    not = "összehasonlítási alap többszörös",
+                    phrase = "eltérés az összehasonlítási alaptól")
+)
+
 # Whether `x` matches the pattern `pattern`, as above
 matches <- function(x, pattern) grepl(pattern, squish(x), ignore.case = TRUE, perl = TRUE)
+
+# The value of the argument `name` of the call of the chart `chart` (see page()), or
+# else its default
+chart_arg <- function(chart, name) {
+  chart$args[[name]] %||% eval(formals(page()$env[[chart$fun]])[[name]])
+}
 
 # Every axis name of every chart: the names of the y axis by column in the data of its
 # render hooks (with the comparison they're for, if any), or for a chart of a single
 # column without them, the name of its y axis. A row for each, with the chart's id,
 # the function that made it, its unit, the comparison ("value" for the values
-# themselves, "waterfall" in a waterfall chart), the column and the name
+# themselves, "waterfall" in a waterfall chart), the column and the name; and in a
+# contrast chart, the measure of the contrast (`contrast`, NA in the other charts),
+# and the name of the reference country (`reference`). (A contrast chart's hooks also
+# have the names of the measure it shows at first by themselves)
 axis_names <- function() cached("axis_names", {
   rbindlist(lapply(page()$charts, \(chart) {
     widget <- chart$widgets[[1]]
@@ -54,15 +76,25 @@ axis_names <- function() cached("axis_names", {
                     recursive = FALSE)
     rows <- rbindlist(lapply(found, \(f) data.table(
       mode = if (grepl("(^|/)modes/", f$path)) sub(".*modes/([^/]+).*", "\\1", f$path) else "value",
+      contrast = if (grepl("(^|/)contrasts/", f$path)) {
+        sub(".*contrasts/([^/]+).*", "\\1", f$path)
+      } else NA_character_,
       column = names(f$value), label = unlist(f$value)
     )))
     if (!nrow(rows) && length(chart$args$var) == 1 && chart$fun != "plan_actual_chart") {
-      rows <- data.table(mode = "value", column = chart$args$var,
+      rows <- data.table(mode = "value", contrast = NA_character_, column = chart$args$var,
                          label = widget$x$opts$yAxis[[1]]$name)
     }
     if (!nrow(rows)) return(NULL)
     if (chart$fun == "country_waterfall_chart") rows[mode == "value", mode := "waterfall"]
-    unique(rows)[, `:=`(chart = names(chart$widgets), fun = chart$fun, unit = chart$args$unit)]
+    reference <- NA_character_
+    if (chart$fun == "country_contrast_chart") {
+      rows[is.na(contrast), contrast := chart_arg(chart, "contrast")[[1]]]
+      env <- page()$env
+      reference <- unname(c(env$country_names, env$group_names)[[chart_arg(chart, "reference")]])
+    }
+    unique(rows)[, `:=`(chart = names(chart$widgets), fun = chart$fun, unit = chart$args$unit,
+                        reference = reference)]
   }))
 })
 
@@ -109,8 +141,16 @@ test_that("the calls give a name of the axis for each column, and a label for ea
                 length(var))
     # (download_axis_name only says whether the data files start with the axis name)
     for (arg in setdiff(grep("axis_name$", names(chart$args), value = TRUE), "download_axis_name")) {
-      expect_identical(length(chart$args[[arg]]), n,
-                       label = sprintf("the length of %s at line %d", arg, chart$line))
+      names <- chart$args[[arg]]
+      # A contrast chart has the names for each measure of the contrast
+      if (chart$fun == "country_contrast_chart") {
+        expect_true(is.list(names) && setequal(names(names), names(contrast_meanings)),
+                    label = sprintf("the measures of %s at line %d", arg, chart$line))
+      } else names <- list(names)
+      for (k in seq_along(names)) {
+        expect_identical(length(names[[k]]), n,
+                         label = sprintf("the length of %s at line %d", arg, chart$line))
+      }
     }
     expect_true(all(var %in% names(raw_data())), label = paste("the columns at line", chart$line))
     if (length(var) > 1) {
@@ -146,25 +186,40 @@ test_that("every axis name names its column, and none of the chart's other colum
 test_that("every axis name says what the chart shows: the values, or which comparison", {
   names <- axis_names()
   expect_setequal(unique(names$mode), intersect(names(mode_meanings), unique(names$mode)))
+  expect_true(all(is.na(names$contrast) | names$contrast %in% names(contrast_meanings)))
   for (i in seq_len(nrow(names))) {
     row <- names[i]
+    label <- row$label
+    described <- sprintf("%s, %s, %s, column %s: \"%s\"", row$chart, row$mode, row$contrast,
+                         row$column, squish(row$label))
+    # In a contrast chart, the reference and the measure of the contrast, whose phrase
+    # then isn't taken for the words of a comparison
+    if (!is.na(row$contrast)) {
+      contrast <- contrast_meanings[[row$contrast]]
+      expect_true(matches(label, row$reference) && matches(label, contrast$must) &&
+                    !matches(label, contrast$not), label = described)
+      label <- gsub(contrast$phrase, "", squish(label), ignore.case = TRUE)
+    }
     meaning <- mode_meanings[[row$mode]]
-    ok <- (is.null(meaning$must) || matches(row$label, meaning$must)) &&
-      !matches(row$label, meaning$not)
-    expect_true(ok, label = sprintf("%s, %s, column %s: \"%s\"", row$chart, row$mode,
-                                    row$column, squish(row$label)))
+    ok <- (is.null(meaning$must) || matches(label, meaning$must)) &&
+      !matches(label, meaning$not)
+    expect_true(ok, label = described)
   }
 })
 
 test_that("every axis name has the unit of what it shows", {
   # The values in their unit, the ratios in none, and the differences of percentages
-  # in percentage points, those of amounts in the amounts' unit
+  # in percentage points, those of amounts in the amounts' unit. In a contrast chart,
+  # the contrasts by the ratios, and all their comparisons, are ratios, and so are the
+  # ratios of the contrasts by the differences, but not their differences
   names <- axis_names()
   for (i in seq_len(nrow(names))) {
     row <- names[i]
     unit <- column_meanings[[row$column]]$unit
-    ratio <- row$mode %in% c("relative", "previous") || row$column == "ratio"
-    difference <- grepl("Difference$", row$mode) || row$mode == "waterfall"
+    ratio <- row$mode %in% c("relative", "previous") || row$column == "ratio" ||
+      identical(row$contrast, "ratio")
+    difference <- grepl("Difference$", row$mode) || row$mode == "waterfall" ||
+      identical(row$contrast, "difference")
     expected <- if (ratio) {
       !matches(row$label, "%|mrd ft|százalékpont")
     } else if (unit == "%") {
@@ -219,7 +274,7 @@ test_that("every radio button is labelled by what it chooses", {
   # Each once, with those that filter_radio_dependent() only shows for other choices of
   # their parents
   radios <- unique(page_radios()[, .(group, value, label)])
-  kinds <- sub(".*_(var_choice|mode_choice|method_choice|display_choice|type_filter|color_choice|scale_filter|classification_filter)$",
+  kinds <- sub(".*_(var_choice|mode_choice|method_choice|contrast_choice|display_choice|type_filter|color_choice|scale_filter|classification_filter)$",
                "\\1", radios$group)
   expect_true(all(kinds != radios$group), label = paste(
     "radio buttons whose meaning the test doesn't know:", toString(unique(radios$group[kinds == radios$group]))
@@ -228,6 +283,7 @@ test_that("every radio button is labelled by what it chooses", {
     mode_choice = c(value = "^adott évi érték$", relative = "bázisévhez",
                     previous = "előző évhez"),
     method_choice = c(ratio = "^hányados$", difference = "^különbség$"),
+    contrast_choice = c(ratio = "^hányados$", difference = "^különbség$"),
     display_choice = c(bars = "^oszlopdiagram$", waterfall = "^vízesés-diagram$"),
     color_choice = c(category = "^kategória$", year = "^év$")
   )
@@ -334,6 +390,143 @@ test_that("the waterfall chart compares the country `to`, which is fixed unless 
       expect_false(name %in% offered, label = label)
     }
   }
+})
+
+test_that("the contrast chart contrasts the reference with each other country, which alone it lists", {
+  env <- page()$env
+  charts <- Filter(\(chart) chart$fun == "country_contrast_chart", page()$charts)
+  expect_gt(length(charts), 0)
+  for (chart in charts) {
+    widget <- chart$widgets[[1]]
+    label <- paste("the contrasts of", names(chart$widgets))
+    data <- hook_data(widget, "kiadas.countryLines")[[1]]
+    countries <- env$country_data(unname(chart$args$var))$countries
+    reference <- unname(c(env$country_names, env$group_names)[[chart_arg(chart, "reference")]])
+    # A line for every other country, in the order of the legend, and of the hook,
+    # which takes their values from where they are among the countries of the data,
+    # and after them a series of no data, which the legend doesn't list, with the line
+    # that marks off the ratios at 1 (at first none)
+    series <- widget$x$opts$series
+    one <- series[[length(series)]]
+    expect_identical(one$id, "one", label = label)
+    expect_length(one$data, 0)
+    expect_length(one$markLine$data, 0)
+    lines <- vapply(series[-length(series)], `[[`, "", "name")
+    expect_setequal(lines, setdiff(countries, reference))
+    expect_identical(unlist(widget$x$opts$legend$data), lines, label = label)
+    expect_identical(unlist(data$countries), lines, label = label)
+    expect_identical(countries[unlist(data$positions) + 1L], lines, label = label)
+    expect_false(reference %in% names(widget$x$opts$legend$selected), label = label)
+    # Contrasted with the values of the reference
+    expect_identical(countries[data$reference + 1L], reference, label = label)
+    # By the measure of its radio buttons, at first at `contrast`, which the data files
+    # are also named after
+    buttons <- page_radios()[group == data$contrastId]
+    expect_setequal(buttons$value, names(contrast_meanings))
+    expect_identical(buttons[checked == TRUE, value], chart_arg(chart, "contrast")[[1]],
+                     label = label)
+    download <- hook_data(widget, "kiadas.downloadMenu")[[1]]
+    expect_true(data$contrastId %in% unlist(download$choiceId), label = label)
+    # The ratios without a unit, with two decimals, as the ratios of the comparisons,
+    # and the differences in the unit of the differences of the values, with one
+    unit <- chart$args$unit
+    for (hook in c("kiadas.countryLines", "kiadas.chartDescription")) {
+      contrasts <- hook_data(widget, hook)[[1]]$contrasts
+      expect_identical(contrasts$ratio[c("unit", "digits")], list(unit = "", digits = 2L),
+                       label = paste(label, "in", hook))
+      expect_identical(contrasts$difference[c("unit", "digits")],
+                       list(unit = env$unit_suffix_for(env$difference_unit(unit)), digits = 1L),
+                       label = paste(label, "in", hook))
+    }
+    expect_identical(download$contrasts$ratio$unit, "", label = label)
+    expect_identical(download$contrasts$difference$unit, env$difference_unit(unit),
+                     label = label)
+    # Its y axis starts with the names of the measure at first, and needn't include 0
+    # only for the ratios
+    first <- chart_arg(chart, "contrast")[[1]]
+    expect_identical(widget$x$opts$yAxis[[1]]$name,
+                     data$contrasts[[first]]$axisNames[[chart$args$var[[1]]]], label = label)
+    expect_identical(c(data$contrasts$ratio$scale, data$contrasts$difference$scale),
+                     c(TRUE, FALSE), label = label)
+    # And the line of 1 marks off the ratios (and their comparisons, by their ratios),
+    # as the x axis does 0 for the differences
+    expect_identical(c(data$contrasts$ratio$markOne, data$contrasts$difference$markOne),
+                     c(TRUE, FALSE), label = label)
+    # Each measure compared by its own method, the ratios by their ratios and the
+    # differences by their differences (under the keys of those comparisons), so in
+    # its own unit, with its own decimals and y axis; the title names either
+    offered <- c(if (!is.null(chart$args$relative_axis_name)) "relative",
+                 if (!is.null(chart$args$previous_axis_name)) "previous")
+    keys <- list(ratio = offered, difference = paste0(offered, "Difference", recycle0 = TRUE))
+    for (hook in c("kiadas.countryLines", "kiadas.chartDescription", "kiadas.downloadMenu")) {
+      contrasts <- hook_data(widget, hook)[[1]]$contrasts
+      for (k in names(keys)) {
+        modes <- contrasts[[k]]$modes
+        expect_setequal(names(modes), keys[[k]])
+        fields <- intersect(c("unit", "digits", "scale"), names(contrasts[[k]]))
+        for (key in names(modes)) {
+          expect_identical(modes[[key]][fields], contrasts[[k]][fields],
+                           label = paste(label, "in", hook, "compared by", key))
+        }
+      }
+    }
+    expect_setequal(names(hook_data(widget, "kiadas.chartLayout")[[1]]$modes), unlist(keys))
+    # So the chart has no radio buttons of the method
+    expect_null(data$methodId)
+    method <- sub("_contrast_choice$", "_method_choice", data$contrastId)
+    expect_length(xml2::xml_find_all(page_document(), sprintf("//*[@id='%s']", method)), 0)
+  }
+})
+
+test_that("the line charts that compare by ratios mark them off at 1, and the others at 0", {
+  # Those that switch between the values and comparing them, or contrast them: the
+  # series of the line of 1 after their lines, and in each comparison (and each
+  # measure of a contrast), whether it's of ratios (see kiadas.markOne() in
+  # js/kiadas.js)
+  lines <- Filter(\(chart) {
+    chart$fun %in% c("category_chart", "country_lines_chart", "country_contrast_chart") &&
+      !isTRUE(chart$args$heatmap) && !is.null(chart$args$relative_axis_name)
+  }, page()$charts)
+  expect_gte(length(lines), 4)
+  series_ids <- \(chart) vapply(chart$widgets[[1]]$x$opts$series, \(s) s$id %||% "", "")
+  for (chart in lines) {
+    label <- names(chart$widgets)
+    ids <- series_ids(chart)
+    expect_identical(which(ids == "one"), length(ids), label = paste("the line of 1 of", label))
+    hook <- if (chart$fun == "category_chart") "kiadas.partLines" else "kiadas.countryLines"
+    modes <- find_key(hook_data(chart$widgets[[1]], hook)[[1]], "modes")
+    expect_gt(length(modes), 0)
+    for (found in modes) {
+      for (key in names(found$value)) {
+        expect_identical(found$value[[key]]$markOne, !endsWith(key, "Difference"),
+                         label = paste(label, found$path, key))
+      }
+    }
+  }
+  # And no other chart has the line
+  marked <- vapply(lines, `[[`, 0L, "line")
+  for (chart in Filter(\(chart) !chart$line %in% marked, page()$charts)) {
+    expect_false("one" %in% series_ids(chart),
+                 label = paste("the line of 1 of", names(chart$widgets)))
+  }
+})
+
+test_that("country_contrast_chart() needs the names of the axes for each measure, and a reference", {
+  h <- page()$env
+  names <- list(ratio = "r", difference = "d")
+  expect_error(h$country_contrast_chart("prop", "a", "%"), "`axis_name` must be a list")
+  expect_error(h$country_contrast_chart("prop", list(ratio = "r"), "%"), "`axis_name` must be a list")
+  expect_error(h$country_contrast_chart("prop", names, "%", base_year = 2025,
+                                        relative_axis_name = "r"),
+               "`relative_axis_name` must be a list")
+  expect_error(h$country_contrast_chart("prop", names, "%", base_year = 2025,
+                                        relative_axis_name = list(ratio = "r")),
+               "`relative_axis_name` must be a list")
+  expect_error(h$country_contrast_chart("prop", names, "%", reference = "XX"), "reference")
+  # Each measure is compared by its own method, so there's no other method to name
+  expect_error(h$country_contrast_chart("prop", names, "%", base_year = 2025,
+                                        relative_axis_name = names, difference_axis_name = names),
+               "unused argument")
 })
 
 test_that("the comparisons have the same base year, a year of the data", {

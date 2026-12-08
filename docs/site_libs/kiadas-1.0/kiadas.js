@@ -153,7 +153,8 @@ window.kiadas = (function() {
     // `plotted`. A country_lines_chart() or a country_heatmap() that switches
     // between the values and comparing them (see kiadas.countryYears() in
     // js/country.js) only tells what it shows, `display`, and the base year, as its
-    // other parts only need those.
+    // other parts only need those, and a country_contrast_chart() also the measure
+    // of the contrast it shows, `contrast`: 'ratio' or 'difference'.
     // A country_waterfall_chart() (see kiadas.countryWaterfall() there) gives the
     // rows of the table of the data it shows, the header first, `table`, which its
     // data files then have, and the description of its values for screen readers,
@@ -177,17 +178,37 @@ window.kiadas = (function() {
     // category_chart() and country_lines_chart() in charts.R) tells which
     // comparison it shows with its view's `display` (see showView()), as a
     // country_waterfall_chart() tells whether it shows a waterfall or bars, and
-    // data.modes has, by those, the data that differ then. A function that returns
-    // them, kept up to date with the view (by onFilter(), so a hook calls this
-    // before it calls onFilter() itself, whose functions then get it updated)
+    // data.modes has, by those, the data that differ then; a
+    // country_contrast_chart() also tells the measure of the contrast it shows (see
+    // viewData()). A function that returns them, kept up to date with the view (by
+    // onFilter(), so a hook calls this before it calls onFilter() itself, whose
+    // functions then get it updated)
     modeData: function(el, data) {
-      if (!data.modes) return function() { return data; };
+      if (!data.modes && !data.contrasts) return function() { return data; };
       var current = data;
-      kiadas.onFilter(el, function(view) {
-        var differing = view.display && data.modes[view.display];
-        current = differing ? Object.assign({}, data, differing) : data;
-      });
+      kiadas.onFilter(el, function(view) { current = kiadas.viewData(data, view); });
       return function() { return current; };
+    },
+    // The data `data` of a render hook as they are for the view `view` of its chart
+    // (see showView()): with those of the measure of the contrast it shows,
+    // view.contrast, if they differ by that (data.contrasts has them by the measure,
+    // in a country_contrast_chart() in charts.R), and then with those of the
+    // comparison it shows, view.display, if they differ by that (the `modes` of the
+    // data so far has them by the comparison, so a measure may have its own)
+    viewData: function(data, view) {
+      var measured = view.contrast && data.contrasts && data.contrasts[view.contrast];
+      var d = measured ? Object.assign({}, data, measured) : data;
+      var differing = view.display && d.modes && d.modes[view.display];
+      return differing ? Object.assign({}, d, differing) : d;
+    },
+    // The value `reference` (of the reference country of a country_contrast_chart()
+    // in charts.R) contrasted with `value` (of another country) by the measure
+    // `measure`: their ratio ('ratio'), null unless `value` is positive, or their
+    // difference ('difference'); null if either is missing
+    contrast: function(measure, reference, value) {
+      if (reference == null || value == null) return null;
+      if (measure === 'difference') return reference - value;
+      return value > 0 ? reference / value : null;
     },
     // The comparison of the values of a chart with those of a base year or of the
     // previous year, with the controls of comparison_filters() in charts.R, which
@@ -199,13 +220,17 @@ window.kiadas = (function() {
     // between the values and comparing them with the base year or with the previous
     // year (without them, the values are always compared with the base year); and
     // those with the id data.methodId, which switch between comparing them by their
-    // ratios and by their differences (without them, by their ratios). The slider
+    // ratios and by their differences (without them, by their ratios), unless
+    // `methodOf` is given, a function that returns the method instead ('ratio' or
+    // 'difference'), as in a country_contrast_chart() in charts.R, which compares
+    // each measure of its contrast by its own method (so the chart redraws itself
+    // when that changes). The slider
     // is only shown comparing with the base year, and the radio buttons of the
     // method with either comparison (at once too, as the browser may have restored
     // their choices when reloading the page). Whenever the base year or what the
     // chart shows changes, this hides the tooltip of `chart` (see hideTip()), and
     // calls `redraw`, which reads what it shows from the functions returned
-    comparison: function(chart, data, years, redraw) {
+    comparison: function(chart, data, years, redraw, methodOf) {
       function control(id) { return id ? document.getElementById(id) : null; }
       var slider = control(data.baseId);
       var mode = control(data.modeId), method = control(data.methodId);
@@ -222,7 +247,8 @@ window.kiadas = (function() {
 
       // Whether they're compared by their differences, rather than their ratios
       function difference() {
-        return !!against() && !!method && kiadas.checked(method) === 'difference';
+        if (!against()) return false;
+        return (methodOf ? methodOf() : method && kiadas.checked(method)) === 'difference';
       }
 
       function showControls() {
@@ -404,6 +430,37 @@ window.kiadas = (function() {
         var step = echarts.number.nice((hi - lo) / 5, true);
         return Math.ceil(Number((hi / step).toPrecision(12))) * step > 100 ? 100 : null;
       };
+    },
+    // The end `end` ('min' or 'max') of a value axis that reaches 1 (see markOne()):
+    // 1 if the values are all beyond it on that side (all above 1, for 'min', or all
+    // below it, for 'max'), else ECharts' own (null), as also without values
+    reachOne: function(end) {
+      return function(value) {
+        var v = value[end];
+        if (!isFinite(v)) return null;
+        return (end === 'min' ? v > 1 : v < 1) ? 1 : null;
+      };
+    },
+    // Marks off 1 on a chart of lines over the years that may show ratios, with the
+    // series of the id 'one' after its lines (see one_line_series in charts.R), by
+    // merging into `option`, the options of a call of setOption(), which it returns:
+    // while the lines are ratios (with `one`), the y axis reaches 1 (see
+    // reachOne()), which the line of the series marks off, in `lineStyle`, that of
+    // the line of the x axis, which is hidden then, as it would mark off 0 or the
+    // bottom of the plot instead (its ticks are hidden anyway, by ECharts' default);
+    // else there's no line of 1, the x axis marks off 0 itself (as the axis of the
+    // values and of their differences includes 0), and the y axis has its own ends:
+    // ECharts', or the end that `option` gives it (as yAxis.max)
+    markOne: function(option, one, lineStyle) {
+      var xAxis = option.xAxis = option.xAxis || {};
+      var yAxis = option.yAxis = option.yAxis || {};
+      xAxis.axisLine = { show: !one };
+      yAxis.min = one ? kiadas.reachOne('min') : null;
+      if (one || !('max' in yAxis)) yAxis.max = one ? kiadas.reachOne('max') : null;
+      option.series = (option.series || []).concat({
+        id: 'one', markLine: { data: one ? [{ yAxis: 1 }] : [], lineStyle: lineStyle }
+      });
+      return option;
     },
     // The formatter of a tooltip of values (for ECharts' tooltip.formatter), made
     // from `cfg` (see line_tooltip() in charts.R): a title, then a line for each

@@ -103,6 +103,63 @@ test_that("percentAxisMax() ends the axis at 100% where ECharts would go beyond 
   expect_null(axis_max(TRUE, 0, 120))
 })
 
+test_that("reachOne() takes an end of the axis to 1 only if the values don't reach it", {
+  skip_if_not_installed("V8")
+  reach <- \(end, min, max) js("kiadas.reachOne(%s)({min: %s, max: %s})", end, min, max)
+  expect_equal(reach("min", 1.3, 2.5), 1)
+  expect_null(reach("min", 0.6, 1.6))
+  expect_null(reach("min", 1, 1.6))
+  expect_equal(reach("max", 0.2, 0.8), 1)
+  expect_null(reach("max", 0.6, 1.6))
+  expect_null(reach("max", 0.6, 1))
+  # Without values (as with every line switched off), ECharts' own
+  expect_null(js("kiadas.reachOne('min')({min: Infinity, max: -Infinity})"))
+  expect_null(js("kiadas.reachOne('max')({min: Infinity, max: -Infinity})"))
+})
+
+test_that("markOne() marks off 1 with the line of the series 'one', in place of the x axis line", {
+  skip_if_not_installed("V8")
+  # What markOne() makes of the options `option` (JavaScript), with `one`, and the
+  # style of the line of the x axis: whether the line of the x axis is shown, whether
+  # its ticks are set, the years and the name of the axes it keeps, the ends of the y
+  # axis for values from 1.5 to 2 (the min) and from 0.2 to 0.5 (the max), the ids of
+  # the series, and where the line of the last one marks off, and in which colour
+  marked <- \(option, one) js(paste0(
+    "(function(o) {
+       function end(f, min, max) {
+         return typeof f === 'function' ? f({ min: min, max: max }) : f;
+       }
+       var last = o.series[o.series.length - 1].markLine;
+       return { line: o.xAxis.axisLine.show, ticks: 'axisTick' in o.xAxis,
+                years: o.xAxis.data, name: o.yAxis.name,
+                min: end(o.yAxis.min, 1.5, 2), max: end(o.yAxis.max, 0.2, 0.5),
+                series: o.series.map(function(s) { return s.id || ''; }),
+                marked: last.data.map(function(m) { return m.yAxis; }),
+                color: last.lineStyle.color };
+     })(kiadas.markOne(", option, ", %s, { color: '#54555a', width: 1 }))"), one)
+  ratios <- marked("{ xAxis: { data: ['2020'] }, yAxis: { name: 'n', max: null },
+                     series: [{ data: [] }] }", TRUE)
+  expect_false(ratios$line)
+  # The ticks are left to ECharts, which hides them on these axes
+  expect_false(ratios$ticks)
+  expect_identical(ratios$color, "#54555a")
+  expect_identical(ratios$years, "2020")
+  expect_identical(ratios$name, "n")
+  expect_equal(c(ratios$min, ratios$max), c(1, 1))
+  expect_identical(ratios$series, c("", "one"))
+  expect_equal(ratios$marked, 1)
+  # Otherwise the x axis has its line, and the y axis its own ends, but for those
+  # given (as the end of the percentages of a whole), and the line of 1 is taken away
+  values <- marked("{ yAxis: { max: 100 } }", FALSE)
+  expect_true(values$line)
+  expect_false(values$ticks)
+  expect_null(values$min)
+  expect_equal(values$max, 100)
+  expect_identical(values$series, "one")
+  expect_length(values$marked, 0)
+  expect_null(marked("{}", FALSE)$max)
+})
+
 test_that("divergingColoring() colours ratios symmetrically around 1 on the log scale", {
   skip_if_not_installed("V8")
   h <- page()$env
@@ -203,6 +260,99 @@ test_that("negativeSymbolSize() and highlightLabel() mark what they're for", {
                    "{highlight|Magyarország}")
   expect_identical(js("kiadas.highlightLabel('Magyarország')('Ausztria')"), "Ausztria")
   expect_identical(js("kiadas.highlightLabel(null)('Ausztria')"), "Ausztria")
+})
+
+test_that("contrast() gives the ratio or the difference of the reference's value to another's", {
+  skip_if_not_installed("V8")
+  contrast <- \(measure, reference, value) {
+    js("kiadas.contrast(%s, %s, %s)", measure, reference, value)
+  }
+  expect_equal(contrast("ratio", 3, 2), 1.5)
+  expect_equal(contrast("ratio", 0, 2), 0)
+  expect_equal(contrast("difference", 3, 2), 1)
+  expect_equal(contrast("difference", 2, 3), -1)
+  expect_equal(contrast("difference", 0, -2), 2)
+  # The ratio only to a positive value, and neither with a missing one
+  expect_null(contrast("ratio", 3, 0))
+  expect_null(contrast("ratio", 3, -1))
+  for (measure in c("ratio", "difference")) {
+    expect_null(contrast(measure, NULL, 2))
+    expect_null(contrast(measure, 3, NULL))
+  }
+})
+
+test_that("viewData() takes the data of the measure shown, then those of the comparison", {
+  skip_if_not_installed("V8")
+  data <- jsonlite::toJSON(list(
+    unit = "%", digits = 1, modes = list(relative = list(unit = "r")),
+    contrasts = list(ratio = list(unit = "", digits = 2,
+                                  modes = list(relative = list(unit = "rr"))),
+                     difference = list(unit = "pp"))
+  ), auto_unbox = TRUE)
+  # Of the view `view`, a JavaScript object
+  view_data <- \(view) js_context()$get(sprintf("kiadas.viewData(%s, %s)", data, view))
+  expect_identical(view_data("{display: null}")$unit, "%")
+  expect_identical(view_data("{display: 'relative'}")$unit, "r")
+  expect_identical(view_data("{display: 'previous'}")$unit, "%")
+  expect_identical(view_data("{display: null, contrast: 'ratio'}")$unit, "")
+  expect_identical(view_data("{display: 'relative', contrast: 'ratio'}")$unit, "rr")
+  # A measure without comparisons of its own takes the others
+  expect_identical(view_data("{display: 'relative', contrast: 'difference'}")$unit, "r")
+  expect_identical(view_data("{display: null, contrast: 'difference'}")$unit, "pp")
+  # What doesn't differ stays as it is
+  expect_identical(view_data("{display: 'relative', contrast: 'ratio'}")$digits, 2L)
+  expect_identical(view_data("{display: 'relative'}")$digits, 1L)
+})
+
+test_that("comparison() compares by the method that `methodOf` gives, else by its buttons", {
+  skip_if_not_installed("V8")
+  # What the comparison shows (see display()), and the value it compares: of 2019
+  # with the base year, 2020, or of 2020 with the previous year, 2019, of the values
+  # 0.8 (2019) and 0.64 (2020), with the radio buttons that switch between the values
+  # and comparing them at `display`, by the method that `method` gives as `methodOf`,
+  # if any, else by the radio buttons of the method at `buttons`, if any. With
+  # stand-ins for the controls, which comparison() finds by their ids
+  compared <- \(display, method = NULL, buttons = NULL) js(
+    "(function(display, method, buttons) {
+       function radios(value) {
+         return { parentElement: {}, addEventListener: function() {},
+                  querySelector: function() { return { value: value }; } };
+       }
+       var elements = {
+         base: { id: 'base', value: 1, max: 1, dataset: {}, parentElement: {},
+                 setAttribute: function() {}, addEventListener: function() {} },
+         mode: radios(display), method: buttons && radios(buttons)
+       };
+       document.getElementById = function(id) { return elements[id] || null; };
+       try {
+         var c = kiadas.comparison(
+           null, { baseId: 'base', modeId: 'mode', methodId: buttons && 'method', year: '2020' },
+           ['2019', '2020'], function() {}, method && function() { return method; }
+         );
+         var values = { '2019': 0.8, '2020': 0.64 }, compare = c.comparer();
+         var y = display === 'previous' ? '2020' : '2019';
+         return { display: c.display(),
+                  value: compare && compare(y, values[y], function(y) { return values[y]; }) };
+       } finally {
+         delete document.getElementById;
+       }
+     })(%s, %s, %s)", display, method, buttons)
+  expect_identical(compared("relative", "difference")$display, "relativeDifference")
+  expect_equal(compared("relative", "difference")$value, 0.8 - 0.64)
+  expect_identical(compared("relative", "ratio")$display, "relative")
+  expect_equal(compared("relative", "ratio")$value, 0.8 / 0.64)
+  expect_identical(compared("previous", "difference")$display, "previousDifference")
+  expect_equal(compared("previous", "difference")$value, 0.64 - 0.8)
+  expect_identical(compared("previous", "ratio")$display, "previous")
+  expect_equal(compared("previous", "ratio")$value, 0.64 / 0.8)
+  # Shown as they are, nothing is compared, whatever the method
+  expect_null(compared("value", "difference")$display)
+  expect_null(compared("value", "difference")$value)
+  # Without `methodOf`, by the radio buttons of the method, or else by the ratios
+  expect_identical(compared("relative", buttons = "difference")$display, "relativeDifference")
+  expect_equal(compared("relative", buttons = "difference")$value, 0.8 - 0.64)
+  expect_identical(compared("relative")$display, "relative")
+  expect_equal(compared("relative")$value, 0.8 / 0.64)
 })
 
 # The data files of the download menu (kiadas.downloadFiles in js/download.js)

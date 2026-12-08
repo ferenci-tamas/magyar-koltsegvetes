@@ -5,6 +5,10 @@
 library(data.table)
 library(echarts4r)
 
+# The base year of every chart that compares the values with one (where their
+# sliders of the base year start), and of the text that names it
+BaseYear <- 1995
+
 # aggregates.R
 source("aggregates.R", local = knitr::knit_global())
 # countries.R: the countries of the international comparisons, and their groups
@@ -131,7 +135,7 @@ category_chart(
   title = "A magyar költségvetés kiadásainak aránya, kategóriánként",
   relative_title = "A magyar költségvetés kiadásainak aránya a bázisévhez viszonyítva, kategóriánként",
   previous_title = "A magyar költségvetés kiadásainak aránya az előző évhez viszonyítva, kategóriánként",
-  base_year = 2025,
+  base_year = BaseYear,
   shown = "Egészségügy (Magyar: F05, COFOG: GF07)",
   download_axis_name = TRUE
 )
@@ -139,7 +143,7 @@ category_chart(
 
 Ez az ábra rendelkezik két további fontos funkcióval, amik olyan hátrányokat igyekeznek orvosolni, amivel még ez az ábra is (és természetesen a halmozott is) rendelkezik.
 
-Az egyik ilyen probléma, hogy a kis kategóriáknál nehéz érzékelni a változást: ha egy 1%-os arány 2%-ra változik, az ugyan duplázódás, de a halmozott ábrán alig fog ebből bármi látszódni, olyan kicsi sáv tartozik ehhez, akár 1% az értéke, akár 2. A szokásos vonaldiagramon is könnyen előállhat ez a helyzet, ha a kicsi kategória mellett egy nagyot is megjelenítünk. (Azokon a korábbi ábrákon, ahol csak egy kategória látszik, nincs ilyen probléma, mert ott a függőleges tengely automatikusan az adott kategória számaihoz igazodik.) Egy lehetséges megoldás erre, általánosan fogalmazva arra, hogy különböző nagyságrendű adatokat együtt tudjunk ábrázolni, az, ha az arány helyett inkább azt nézzük, hogy hogyan *változott* az arány egy adott évi értékéhez képest. Mondjuk legyen 2025 a kezdőpont, a bázisév, ez lesz az 1, és ehhez viszonyítunk arányként mindent. Ha tehát valahol 1,2-t látunk, az azt jelenti: az adott évben a kérdéses kategóriára 20%-kal költött az állam *a GDP arányában*, mint a bázisévben. (Jobban megszokott, ha forintban mért számok között számolunk ilyet -- "20%-kal többet költünk erre, mint 5 éve" -- de nyugodtan számolhatunk arányokból is arányt!) Természetesen GDP-arányosítás helyett választhatjuk az összes kiadáshoz viszonyított arányt, vagy, ha nem az összes főcsoportot nézzük, hanem egy főcsoport alcsoportjait, akkor a főcsoport kiadásaihoz viszonyított arányt is. Sőt, azt is megtehetjük, hogy nem a hányadost használjuk összehasonlításra, hanem a különbséget. Tehát ha valami 10%-ról 12%-ra nőtt, akkor nem csak azt mondhatjuk, hogy "20%-kal több", hanem azt is, hogy "2%ponttal több". Az előbbi inkább a változás kategória szintjén mért jelentőségét mutatja, az utóbbi a költségvetése egészére gyakorolt hatását.
+Az egyik ilyen probléma, hogy a kis kategóriáknál nehéz érzékelni a változást: ha egy 1%-os arány 2%-ra változik, az ugyan duplázódás, de a halmozott ábrán alig fog ebből bármi látszódni, olyan kicsi sáv tartozik ehhez, akár 1% az értéke, akár 2. A szokásos vonaldiagramon is könnyen előállhat ez a helyzet, ha a kicsi kategória mellett egy nagyot is megjelenítünk. (Azokon a korábbi ábrákon, ahol csak egy kategória látszik, nincs ilyen probléma, mert ott a függőleges tengely automatikusan az adott kategória számaihoz igazodik.) Egy lehetséges megoldás erre, általánosan fogalmazva arra, hogy különböző nagyságrendű adatokat együtt tudjunk ábrázolni, az, ha az arány helyett inkább azt nézzük, hogy hogyan *változott* az arány egy adott évi értékéhez képest. Ez az adott év a bázisév, ez lesz az 1, és ehhez viszonyítunk arányként mindent. Ha tehát valahol 1,2-t látunk, az azt jelenti: az adott évben a kérdéses kategóriára 20%-kal költött az állam *a GDP arányában*, mint a bázisévben. (Jobban megszokott, ha forintban mért számok között számolunk ilyet -- "20%-kal többet költünk erre, mint 5 éve" -- de nyugodtan számolhatunk arányokból is arányt!) Természetesen GDP-arányosítás helyett választhatjuk az összes kiadáshoz viszonyított arányt, vagy, ha nem az összes főcsoportot nézzük, hanem egy főcsoport alcsoportjait, akkor a főcsoport kiadásaihoz viszonyított arányt is. Sőt, azt is megtehetjük, hogy nem a hányadost használjuk összehasonlításra, hanem a különbséget. Tehát ha valami 10%-ról 12%-ra nőtt, akkor nem csak azt mondhatjuk, hogy "20%-kal több", hanem azt is, hogy "2%ponttal több". Az előbbi inkább a változás kategória szintjén mért jelentőségét mutatja, az utóbbi a költségvetése egészére gyakorolt hatását.
 
 A másik dolog, ami az ábra alapváltozatán nehezen értékelhető, az, hogy mi volt az egyik évről a másikra a változás -- mennyivel kapott egy funkció több vagy kevesebb pénzt, mint az előző évi költségvetésben? Ez népszerű és fontos kérdés, hiszen -- kissé szenzációhajhász szóhasználattal -- úgy is fogalmazhatnánk, hogy "mi a nyertese és vesztese egy adott költségvetésnek?". Ilyen szempontból érdemes lehet megnézni mindig azt, hogy az előző évihez képest mi volt a változás. Ez tehát teljesen hasonló a bázisévhez viszonyításhoz, beleértve azt is, hogy választhatunk hányadost és különbséget, csak a viszonyítási év nem fix, hanem mindig az előző év. (A dolog már csak azért sem tökéletesen pontos, mert ha egy funkcióra szánt pénz ugyan egy adott évben csak kevéssel emelkedik, de hosszú időn át minden évben kitartóan, akkor az simán lehet nyertese a kormány politikájának úgy, hogy nem jelenik meg nagy kiugrásként egyik évben sem az előző évhez viszonyítva. Ilyenek a korábbi ábrán, beleértve a bázisévhez viszonyítót láthatóak jobban.)
 
@@ -167,7 +171,7 @@ category_chart(
   title = "A magyar költségvetés kiadásainak aránya",
   relative_title = "A magyar költségvetés kiadásainak összetétele a bázisévhez viszonyítva",
   previous_title = "A magyar költségvetés kiadásainak összetétele az előző évhez viszonyítva",
-  base_year = 2025,
+  base_year = BaseYear,
   heatmap = TRUE,
   download_axis_name = TRUE
 )
@@ -231,7 +235,7 @@ category_chart(
   title = "A magyar költségvetés kiadásai reálértékben, kategóriánként",
   relative_title = "A magyar költségvetés kiadásai reálértékben a bázisévhez viszonyítva, kategóriánként",
   previous_title = "A magyar költségvetés kiadásai reálértékben az előző évhez viszonyítva, kategóriánként",
-  base_year = 2025,
+  base_year = BaseYear,
   shown = "Egészségügy (Magyar: F05, COFOG: GF07)",
   download_axis_name = TRUE
 )
@@ -266,7 +270,7 @@ category_chart(
   title = "A magyar költségvetés kiadásainak összetétele reálértékben",
   relative_title = "A magyar költségvetés kiadásai reálértékben a bázisévhez viszonyítva",
   previous_title = "A magyar költségvetés kiadásai reálértékben az előző évhez viszonyítva",
-  base_year = 2025,
+  base_year = BaseYear,
   heatmap = TRUE,
   download_axis_name = TRUE
 )
@@ -358,13 +362,13 @@ country_lines_chart(
   title = "Az európai uniós országok kiadásainak alakulása",
   relative_title = "Az európai uniós országok kiadásainak alakulása a bázisévhez viszonyítva",
   previous_title = "Az európai uniós országok kiadásainak alakulása az előző évhez viszonyítva",
-  base_year = 2025
+  base_year = BaseYear
 )
 ```
 
 Az ábra támogatja a korábban látott összes ábrázolási lehetőséget is (bázisévhez viszonyítás, előző évhez viszonyítás), ennek a célja, értelme -- és limitáció -- egyeznek a korábban megtárgyaltakkal.
 
-A fenti ábra egyik problémája ezúttal is az, hogy ha nagyon sok országot jelenítenénk meg rajta, akkor hamar áttekinthetetlenné válna. Itt is bevethetjük megoldásként a hőtérképes ábrát, hogy az összes ország egyszerre megjeleníthető legyen:
+A fenti ábra egyik problémája ezúttal is az, hogy ha nagyon sok országot jelenítenénk meg rajta, ahogy az oszlopdiagramon tettük korábban, akkor hamar áttekinthetetlenné válna. Itt is bevethetjük megoldásként a hőtérképes ábrát, hogy az összes ország egyszerre megjeleníthető legyen:
 
 ```{r}
 country_heatmap(
@@ -388,11 +392,51 @@ country_heatmap(
   title = "Az európai uniós országok kiadásainak alakulása",
   relative_title = "Az európai uniós országok kiadásainak alakulása a bázisévhez viszonyítva",
   previous_title = "Az európai uniós országok kiadásainak alakulása az előző évhez viszonyítva",
-  base_year = 2025
+  base_year = BaseYear
 )
 ```
 
 (Közgazdaságtanból [jól ismert](https://en.wikipedia.org/wiki/Economy_of_the_Republic_of_Ireland#Economic_contributors_and_measures), hogy Írország GDP-je *nagyon* furcsán viselkedik, mert jelentős részben nem ír vállalatok pusztán adózási okokból Írországba telepített teljesítményéből adódik, ezért a GDP-hez viszonyított adatokat, különösen annak [2015-ös megváltozását](https://en.wikipedia.org/wiki/Leprechaun_economics) Írország esetében nem szabad túl komolyan venni. Ez minden nemzetközi vizsgálatnál igaz ahol Írország szerepel, nem csak ennél az ábránál.)
+
+Ezek az ábrák jól mutatják az országokat külön-külön, de az összevetésük csak indirekt módon (magyarán: ránézve a görbékre/színekre és szemrevételezve összehasonlítva) végezhető el. Még a vonaldiagramra is igaz, hogy ez nehézkesebb, a hőtérképes ábrára végképp. Segíti az összehasonlítást, ha az eltéréseket közvetlenül is vizualizáljuk; természetesen ez továbbra is idősor lesz. Egyedül azt kell eldöntenünk, hogy mivel mérjük az eltérést, hányadossal vagy különbséggel:
+
+```{r}
+country_contrast_chart(
+  c("GDP" = "propgdp", "Összes kiadás" = "prop", "Főcsoport kiadásai" = "propParent"),
+  axis_name = list(
+    ratio = c("Magyarország kiadása a GDP arányában\n[az összehasonlítási alap többszörösében]",
+              "Magyarország kiadása az összes kiadás arányában\n[az összehasonlítási alap többszörösében]",
+              "Magyarország kiadása a főcsoport kiadásainak\narányában [az összehasonlítási alap többszörösében]"),
+    difference = c("Magyarország többlete a GDP %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]",
+                   "Magyarország többlete az összes kiadás %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]",
+                   "Magyarország többlete a főcsoport kiadásainak %-ában\n[eltérés az összehasonlítási alaptól, százalékpont]")
+  ),
+  relative_axis_name = list(
+    ratio = c("Magyarország kiadása a GDP arányában,\naz összehasonlítási alap többszörösében\n[a bázisévi érték többszörösében]",
+              "Magyarország kiadása az összes kiadás arányában,\naz összehasonlítási alap többszörösében\n[a bázisévi érték többszörösében]",
+              "Magyarország kiadása a főcsoport kiadásainak\narányában, az összehasonlítási alap\ntöbbszörösében [a bázisévi érték többszörösében]"),
+    difference = c("Magyarország többlete a GDP %-ában,\naz összehasonlítási alaphoz képest\n[eltérés a bázisévtől, százalékpont]",
+                   "Magyarország többlete az összes kiadás %-ában,\naz összehasonlítási alaphoz képest\n[eltérés a bázisévtől, százalékpont]",
+                   "Magyarország többlete a főcsoport kiadásainak\n%-ában, az összehasonlítási alaphoz képest\n[eltérés a bázisévtől, százalékpont]")
+  ),
+  previous_axis_name = list(
+    ratio = c("Magyarország kiadása a GDP arányában,\naz összehasonlítási alap többszörösében\n[az előző évi érték többszörösében]",
+              "Magyarország kiadása az összes kiadás arányában,\naz összehasonlítási alap többszörösében\n[az előző évi érték többszörösében]",
+              "Magyarország kiadása a főcsoport kiadásainak\narányában, az összehasonlítási alap\ntöbbszörösében [az előző évi érték többszörösében]"),
+    difference = c("Magyarország többlete a GDP %-ában,\naz összehasonlítási alaphoz képest\n[eltérés az előző évtől, százalékpont]",
+                   "Magyarország többlete az összes kiadás %-ában,\naz összehasonlítási alaphoz képest\n[eltérés az előző évtől, százalékpont]",
+                   "Magyarország többlete a főcsoport kiadásainak\n%-ában, az összehasonlítási alaphoz képest\n[eltérés az előző évtől, százalékpont]")
+  ),
+  unit = "%",
+  var_label = "Arányosítás:",
+  title = "Magyarország kiadásai az európai uniós országokéhoz képest",
+  relative_title = "Magyarország kiadásai az európai uniós országokéhoz képest, a bázisévhez viszonyítva",
+  previous_title = "Magyarország kiadásai az európai uniós országokéhoz képest, az előző évhez viszonyítva",
+  base_year = BaseYear
+)
+```
+
+(Amennyiben bázisévhez vagy előző évhez viszonyítunk, akkor felmerül a kérdés, hogy ezt mivel tesszük: hányadossal vagy különbséggel? A fenti ábránál ez a választás automatikus: mindig azzal viszonyít, ami az összevetés módszere is, tehát ha különbséggel vetünk össze, akkor a bázisévhez és az előző évhez viszonyítás is automatikusan különbséggel történik, ha hányadossal vetünk össze, akkor hányadossal. Ezek a legtisztábban értelmezhető kombinációk, a másik két, vegyes kombináció -- hányadosok viszonyítása különbséggel, különbségek viszonyítása hányadossal -- elég sok kérdést és problémát vetne fel.)
 
 A másik lehetőség az előbbi fordítottja: az idő-dimenziót kapcsoljuk ki (egy konkrét évet kiválasztva), és a kategória-dimenziót tartjuk meg. Hogyan ábrázoljuk a különböző kategóriákat? Használhatjuk az összetételre már alkalmazott megoldást; itt is érvényesülni fog az az előny -- csak immár országok között, nem évek között -- hogy a teljes kiadás arányában (vagy az alcsoportok esetén a főcsoportjuk arányában) ábrázolásnál az oszlopok mindig 100%-ot fognak kiadni, tehát valóban, látványosan összetételről van szó, GDP-arányos ábrázolásnál pedig az újraelosztási ráta rajzolódik ki:
 

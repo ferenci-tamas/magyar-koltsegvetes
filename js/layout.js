@@ -135,6 +135,9 @@ kiadas.columnChoice = function(el, x, data) {
       options.visualMap = { dimension: column };
     } else {
       options.series = chart.getOption().series.map(function(s) {
+        // A series of no dataset, as that of the line of 1 (see kiadas.markOne()),
+        // plots no column
+        if (!s.encode) return {};
         // In stack mode, the series of negative parts plot the column
         // with _neg appended
         var negative = /_neg$/.test([].concat(s.encode.y)[0]);

@@ -1,11 +1,12 @@
 // The parts of the charts of the countries, of country_chart(),
-// country_lines_chart(), country_heatmap(), country_stack_chart() and
-// country_waterfall_chart() in charts.R: their bars, lines, cells and columns
-// (countryBars, countryLines, countryHeatmap, countryStacks, countryWaterfall).
-// Each is the render hook of the function of charts.R that it's named after
-// (add_country_bars() and so on), which describes what it does: htmlwidgets
-// calls it with the chart's element `el`, its data `x`, and the hook's `data`.
-// countryLines and countryHeatmap share what they have in common (countryYears)
+// country_lines_chart(), country_contrast_chart(), country_heatmap(),
+// country_stack_chart() and country_waterfall_chart() in charts.R: their bars, lines,
+// cells and columns (countryBars, countryLines, countryHeatmap, countryStacks,
+// countryWaterfall). Each is the render hook of the function of charts.R that it's
+// named after (add_country_bars() and so on), which describes what it does:
+// htmlwidgets calls it with the chart's element `el`, its data `x`, and the hook's
+// `data`. countryLines and countryHeatmap share what they have in common
+// (countryYears)
 
 // The render hook of add_country_bars()
 kiadas.countryBars = function(el, x, data) {
@@ -78,56 +79,76 @@ kiadas.countryBars = function(el, x, data) {
 // describes what it does), and `draw`, which draws the values: at first, and again
 // whenever the controls change what the chart shows, after hiding the tooltip (see
 // kiadas.hideTip()). `draw` gets what to draw: `years`, those with a value for any
-// country (as the keys of an object, they come in ascending order); values(i), the
+// country (as the keys of an object, they come in ascending order) or, in a
+// country_contrast_chart(), for the reference and any other country; values(i), the
 // values of the country at the position i among the countries of the data in each of
-// those years (null where it has none), compared with its value in the year they're
+// those years (null where it has none), in a contrast chart the reference's values
+// contrasted with them by the measure chosen with its radio buttons (see
+// kiadas.contrast() in js/kiadas.js), compared with the value in the year they're
 // compared with, while they're compared (`compared`: see kiadas.comparison() in
-// js/kiadas.js); `column`, the column chosen; and `d`, the data as they are for what
-// the chart shows (see kiadas.modeData(), which the other parts of the chart use,
+// js/kiadas.js), in a contrast chart by the method of the measure; `column`, the
+// column chosen; and `d`, the data as they are for what
+// the chart shows (see kiadas.viewData(), which the other parts of the chart use,
 // once this has told them what it shows)
 kiadas.countryYears = function(el, data, draw) {
   var chart = echarts.getInstanceByDom(el);
   var main = document.getElementById(data.mainId);
   var sub = document.getElementById(data.subId);
   var choice = data.columnId && document.getElementById(data.columnId);
+  // In a contrast chart, the radio buttons of the measure of the contrast, and the
+  // position of the reference among the countries of the data
+  var contrast = data.contrastId && document.getElementById(data.contrastId);
+  var reference = data.reference;
   // The values of the chosen category in the chosen column, by year, and the years
   // of the x axis
   var byYear = {}, years = [];
   // In a chart that switches, the comparison of the values with the base year,
   // chosen with its slider among the years of the x axis, or with the previous
   // year, as its radio buttons choose, which draws them again whenever that
-  // changes (see kiadas.comparison() in js/kiadas.js)
-  var comparison = kiadas.comparison(chart, data, null, redraw);
+  // changes (see kiadas.comparison() in js/kiadas.js). In a contrast chart, by the
+  // method of the measure of the contrast: the differences by their differences,
+  // and the ratios by their ratios
+  var comparison = kiadas.comparison(chart, data, null, redraw, contrast && function() {
+    return kiadas.checked(contrast);
+  });
 
   // As in add_country_bars()
   function category() { return sub.value === 'Összesen' ? main.value : sub.value; }
   function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
 
-  // The data as they are for what the chart shows (see kiadas.modeData())
-  function current() {
-    var differing = data.modes && data.modes[comparison.display()];
-    return differing ? Object.assign({}, data, differing) : data;
+  // What the chart shows (see kiadas.showView()): what the values are compared
+  // with, the base year, and in a contrast chart, the measure of the contrast
+  function view() {
+    var shown = { display: comparison.display(), baseYear: comparison.baseYear() };
+    if (contrast) shown.contrast = kiadas.checked(contrast);
+    return shown;
   }
 
-  // Draws the values, and in a chart that switches, tells the other parts of the
-  // chart what it shows, which they follow: its title, its description for screen
-  // readers and its data files
+  // The data as they are for what the chart shows (see kiadas.viewData())
+  function current() { return kiadas.viewData(data, view()); }
+
+  // Draws the values, and in a chart that switches, or in a contrast chart, tells
+  // the other parts of the chart what it shows, which they follow: its title, its
+  // description for screen readers and its data files
   function redraw() {
-    var compare = comparison.comparer();
+    var compare = comparison.comparer(), measure = contrast && kiadas.checked(contrast);
     draw({
       years: years, column: column(), compared: !!compare, d: current(),
       values: function(i) {
-        function valueIn(y) { return byYear[y] ? byYear[y][i] : null; }
+        // The value in the year `y`, or in a contrast chart, the reference's value
+        // contrasted with it (null where there's none)
+        function valueIn(y) {
+          var values = byYear[y];
+          if (!values) return null;
+          return measure ? kiadas.contrast(measure, values[reference], values[i]) :
+            values[i];
+        }
         return years.map(function(y) {
-          return compare ? compare(y, byYear[y][i], valueIn) : byYear[y][i];
+          return compare ? compare(y, valueIn(y), valueIn) : valueIn(y);
         });
       }
     });
-    if (data.modes) {
-      kiadas.showView(el, {
-        display: comparison.display(), baseYear: comparison.baseYear()
-      });
-    }
+    if (data.modes || data.contrasts) kiadas.showView(el, view());
   }
 
   // Takes the values of the chosen category in the chosen column, offers their
@@ -135,7 +156,13 @@ kiadas.countryYears = function(el, data, draw) {
   function update() {
     byYear = kiadas.json(data.valuesId)[category()][column()];
     years = Object.keys(byYear).filter(function(y) {
-      return byYear[y].some(function(value) { return value != null; });
+      var values = byYear[y];
+      if (contrast) {
+        return values[reference] != null && data.positions.some(function(i) {
+          return values[i] != null;
+        });
+      }
+      return values.some(function(value) { return value != null; });
     });
     comparison.offer(years);
     redraw();
@@ -148,11 +175,19 @@ kiadas.countryYears = function(el, data, draw) {
   }
   sub.addEventListener('change', change);
   if (choice) choice.addEventListener('change', change);
+  // The measure of the contrast (and so the method of the comparison) doesn't
+  // change the years
+  if (contrast) {
+    contrast.addEventListener('change', function() {
+      kiadas.hideTip(chart);
+      redraw();
+    });
+  }
   update();
 
-  // In a chart that switches, the values compared have their own unit and
-  // decimals in the tooltip (see kiadas.modeTooltip())
-  if (data.modes) {
+  // In a chart that switches, or in a contrast chart, the values shown have their
+  // own unit and decimals in the tooltip (see kiadas.modeTooltip())
+  if (data.modes || data.contrasts) {
     var format = chart.getOption().tooltip[0].formatter;
     chart.setOption({ tooltip: { formatter: kiadas.modeTooltip(format, current) } });
   }
@@ -162,26 +197,32 @@ kiadas.countryYears = function(el, data, draw) {
 kiadas.countryLines = function(el, x, data) {
   var chart = echarts.getInstanceByDom(el);
   // The end of the y axis of the values, if any (see percent_axis_max() in
-  // charts.R), which doesn't apply to comparing them
+  // charts.R), which doesn't apply to comparing them, and the style of the line of
+  // the x axis, which the line of 1 takes (see kiadas.markOne())
   var axisMax = chart.getOption().yAxis[0].max;
+  var axisLine = chart.getOption().xAxis[0].axisLine.lineStyle;
 
   // The lines of the countries (see kiadas.countryYears()), with null where one has
   // no value, which ECharts leaves a gap for
   kiadas.countryYears(el, data, function(shown) {
     var yAxis = { name: shown.d.axisNames[shown.column] };
-    if (data.modes) {
+    if (data.modes || data.contrasts) {
       // The ratios needn't include 0, as they're compared with 1
       yAxis.scale = !!shown.d.scale;
       if (axisMax) yAxis.max = shown.compared ? null : axisMax;
     }
-    chart.setOption({
+    var option = {
       xAxis: { data: shown.years },
       yAxis: yAxis,
       series: data.positions.map(function(i) {
         var values = shown.values(i);
         return { data: shown.years.map(function(y, j) { return [y, values[j]]; }) };
       })
-    });
+    };
+    // In a chart that compares the values, or contrasts them, the ratios are marked
+    // off at 1 (see add_country_lines() in charts.R, and kiadas.markOne())
+    if (data.modes || data.contrasts) kiadas.markOne(option, !!shown.d.markOne, axisLine);
+    chart.setOption(option);
   });
 
   // The colours of the lines shown, by name (see add_country_lines()): given out

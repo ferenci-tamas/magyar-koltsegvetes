@@ -396,7 +396,8 @@ kiadas.partLines = function(el, x, data) {
 
   // Only the years from the first to the last of the rows shown (from the start,
   // and whenever they change). In a chart that switches, the y axis only includes
-  // 0 if what it shows needs it, as the ratios don't (see add_part_lines())
+  // 0 if what it shows needs it, as the ratios don't, which are marked off at 1
+  // instead (see add_part_lines() and kiadas.markOne())
   kiadas.onFilter(el, function(view, lazy) {
     var hasYear = {};
     view.rows.forEach(function(row) { hasYear[row.yearchr] = true; });
@@ -407,7 +408,10 @@ kiadas.partLines = function(el, x, data) {
                           years.indexOf(covered[covered.length - 1]) + 1)
       }
     };
-    if (current) update.yAxis = { scale: !!current().scale };
+    if (current) {
+      update.yAxis = { scale: !!current().scale };
+      kiadas.markOne(update, !!current().markOne, option.xAxis[0].axisLine.lineStyle);
+    }
     chart.setOption(update, { lazyUpdate: lazy });
   });
 

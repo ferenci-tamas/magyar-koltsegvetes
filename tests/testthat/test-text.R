@@ -176,9 +176,11 @@ test_that("the pages quote the same prices of bread, and divide them right", {
 
 test_that("kiadas.qmd names the years that the charts and the data have", {
   text <- page_text("kiadas.qmd")
-  m <- sentence(text, "Mondjuk legyen (\\d{4}) a kezdőpont, a bázisév", "on the base year")
+  # The base year, which the text names by inline code (as BaseYear, the constant
+  # of the first chunk), evaluated as knitting does, in the page's environment
+  m <- sentence(text, "Mondjuk legyen `r ([^`]+)` a kezdőpont, a bázisév", "on the base year")
   years <- unique(unlist(lapply(page()$charts, \(chart) chart$args$base_year)))
-  expect_equal(years, as.numeric(m[1]))
+  expect_equal(years, eval(str2lang(m[1]), page()$env))
   m <- sentence(text, "az átszámítás (\\d{4})-ös forintra történt", "on the year of the real values")
   expect_identical(as.integer(m[1]), deflator_base_year())
   m <- sentence(text, "sajnos (\\d{4})-ra és (\\d{4})-re nem érhető el",
