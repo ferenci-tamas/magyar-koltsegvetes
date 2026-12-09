@@ -111,7 +111,7 @@ category_chart(
 )
 ```
 
-Látványosság ide vagy oda, az ábrának megvan az a hátránya, hogy a legalsó és a legfelső sávok (GDP-arányos ábra esetén csak a legalsó sáv) kivételével a többi sáv alakulását nehéz érzékelni, mert egyszerre mozog az alsó és a felső végpontjuk. Ilyen szempontból jobb megoldás az, ha feladjuk a 100%-ig, illetve újraelosztási rátáig halmozódó elrendezést, bármilyen látványosak is, és inkább ugyanabban a koordinátarendszerben ábrázoljuk az összes görbét. Ennek az a hátránya, hogy túl sok görbe esetén nehezen áttekinthetővé válik, úgyhogy érdemes a dolgot néhány görbére korlátozni (alapértelmezett módon csak egy, az egészségügy jelenik meg, de a jelmagyarázaton továbbiak is kirajzolhatóak):
+Látványosság ide vagy oda, az ábrának megvan az a hátránya, hogy a legalsó és a legfelső sávok (GDP-arányos ábra esetén csak a legalsó sáv) kivételével a többi sáv alakulását nehéz érzékelni, mert egyszerre mozog az alsó és a felső végpontjuk. Ilyen szempontból jobb megoldás az, ha feladjuk a 100%-ig, illetve újraelosztási rátáig halmozódó elrendezést, bármilyen látványosak is, és inkább ugyanabban a koordinátarendszerben ábrázoljuk az összes görbét. Ennek az a hátránya, hogy túl sok görbe esetén nehezen áttekinthetővé válik, úgyhogy érdemes a dolgot néhány görbére korlátozni (alapértelmezett módon csak egy, az egészségügy jelenik meg, de a jelmagyarázaton a névre kattintva továbbiak is kirajzolhatóak):
 
 ```{r}
 category_chart(
@@ -180,6 +180,25 @@ category_chart(
 A fenti ábrán még egy csavar van: a sorok magassága arányos a kategória bázisévi abszolút arányával (négyzetgyökösen, hogy a kisebb kategóriák is jól látszódjanak). Ez azért jó, mert így az adott kategória *súlyáról* is van vizuális információ: minél magasabb a sor, annál jelentősebb kategóriáról beszélünk, ami a -- bázisévi -- arányát illeti. Így érzékelhető az is, hogy egy adott kategória esetleges nagy relatív növekedésének vagy csökkenésének mekkora jelentősége van az egész költségvetés szintjén.
 
 Még egy megjegyzés a fenti ábrához. Természetes a várakozás, hogy ha hányadost használunk, akkor az egyes években, tehát oszlopokban lévő értékek, azaz színek átlaga 1 legyen, ha a teljes kiadáshoz vagy a főcsoport kiadásaihoz viszonyítunk (hiszen ha valamire többet költünk arányában, akkor másra meg kevesebbet kell, mivel ezen arányok összege minden évben 1 -- a GDP-arányos mutatóra épp ezért nem teljesül ez, mert ott az összeg, a teljes kiadás GDP-aránya sem feltétlenül állandó évről-évre). Ez valóban így is van, egy apró megjegyzéssel: a *súlyozott* átlag lesz 1, ahol a súlyok a bázisévi arányok. Az ábra ilyen szempontból is szerencsés: egy oszlopon belül a színek átlaga valóban 1 -- ha mindegyiket épp a cellájának a magasságával súlyozzuk! (Pontosabban szólva a tényleges magasságával; az ábrán látható magasságok ettől picit eltérnek, hogy a kis magasságú sorok is jobban látszódjanak.) Ha nem hányadost használunk, hanem különbséget, akkor még egyszerűbb a helyzet: ez esetben a (súlyozatlan) összegek zárnak nullára, tehát az egyes oszlopok mind 0 összegűek; a magasságnak itt nincsen jelentősége.
+
+Köthetünk egy másik irányú kompromisszumot is a vizualizációban: megtehetjük, hogy nem a kategóriák, hanem az évek számát korlátozzuk. Így továbbra is tudunk ábrát készíteni az összes kategóriáról úgy, hogy nem kényszerülünk a kevésbé jól leolvasható hőtérkép használatára, ha ugyanis összesen két évre szorítkozunk -- ami a gyakorlatban is fontos, sok összehasonlítás ilyen -- akkor kényelmesen feltüntethető az összes csoport. Még közvetlenebb az összehasonlítás, ha itt is megtesszük azt, hogy választunk egy mutatót, amivel a változást mérjük (hányados vagy különbség), hiszen így akkor már nem két értéket, hanem csak egyet kell ábrázolni csoportonként. Ha a összevetést különbség használatával tesszük, tehát a két összehasonlított év GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl választható egy másik ábrázolás, az ún. vízesés-diagram is, mely látványosan mutatja azt is, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:
+
+```{r}
+year_waterfall_chart(
+  c("GDP" = "propgdp", "Összes kiadás" = "prop"),
+  axis_name = list(
+    ratio = c("Kiadás a GDP arányában\n[az összehasonlítási évi érték többszörösében]",
+              "Kiadás az összes kiadás arányában\n[az összehasonlítási évi érték többszörösében]"),
+    difference = c("Kiadás a GDP %-ában\n[eltérés az összehasonlítási évtől, százalékpont]",
+                   "Kiadás az összes kiadás %-ában\n[eltérés az összehasonlítási évtől, százalékpont]")
+  ),
+  unit = "%",
+  var_label = "Arányosítás:",
+  title = "A magyar költségvetés kiadásainak változása {from} {to}"
+)
+```
+
+A diagramon választható különbség helyett hányados is az összevetésre -- ahogy már korábban is láttuk, a hányados jobban jellemzi a változás tartalmi jelentőségét az adott kategória szintjén, a különbség pedig a változás hatását az egész költségvetésben. A hányadost használó diagramhoz két megjegyzés kívánkozik. Az egyik, hogy ilyenkor csak oszlopdiagram van, vízesés-ábra nincs, ennek az oka az, hogy a hányadosokra nincs olyan "nullára zárási" tulajdonság, mint a különbségekre. (Logaritmálva lenne, de akkor lényegében visszakapjuk ugyanazt az ábrát, mint a különbségeknél, csak más tengelyfeliratokkal.) A másik, hogy ilyenkor a függőleges tengely automatikusan átáll log-skálára, ugyanis hányados esetén csak ennek van értelme: mivel a hányadosok szorzószámok, így a 2 ellentettje a 0,5 (ellentett abban az értelemben, hogy az egymás utáni alkalmazásuk a kiindulópontra visz minket, $2 \cdot 0,\!5 = 1$), de lineáris skálán a 2 többel van az 1 felett, mint amennyivel a 0,5 alatta van, így ez egy félrevezető aszimmetriát jelentene. Log-skálán nincs ilyen gond, a 2 ugyanannyival van az 1 felett, mint a 0,5 alatta, tehát a dolog szimmetrikus.
 
 ### Pénzösszegek átváltása évek között: az árindexek használata {#sec-kiadas-ido-real}
 
@@ -489,7 +508,7 @@ country_stack_chart(
 )
 ```
 
-Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog -- csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz vagy országcsoporthoz), akkor máris jól ábrázolható a dolog. Ha a összevetést különbség használatával tesszük, tehát Magyarország és az összehasonlító ország GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl választható egy másik ábrázolás, az ún. vízesés-diagram is, mely látványosan mutatja azt is, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:
+Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog -- csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz vagy országcsoporthoz), akkor máris jól ábrázolható a dolog. Ha a összevetést különbség használatával tesszük, tehát Magyarország és az összehasonlító ország GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl itt is választható vízesés-diagram is, mely ezúttal is látványosan mutatja, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:
 
 ```{r}
 country_waterfall_chart(
@@ -506,4 +525,4 @@ country_waterfall_chart(
 )
 ```
 
-A diagramon választható különbség helyett hányados is az összevetésre -- ahogy már korábban is láttuk, a hányados jobban jellemzi az eltérés tartalmi jelentőségét az adott kategória szintjén, a különbség pedig az eltérés hatását az egész költségvetésben. A hányadost használó diagramhoz két megjegyzés kívánkozik. Az egyik, hogy ilyenkor csak oszlopdiagram van, vízesés-ábra nincs, ennek az oka az, hogy a hányadosokra nincs olyan "nullára zárási" tulajdonság, mint a különbségekre. (Logaritmálva lenne, de akkor lényegében visszakapjuk ugyanazt az ábrát, mint a különbségeknél, csak más tengelyfeliratokkal.) A másik, hogy ilyenkor a függőleges tengely automatikusan átáll log-skálára, ugyanis hányados esetén csak ennek van értelme: mivel a hányadosok szorzószámok, így a 2 ellentettje a 0,5 (ellentett abban az értelemben, hogy az egymás utáni alkalmazásuk a kiindulópontra visz minket, $2 \cdot 0,\!5 = 1$), de lineáris skálán a 2 többel van az 1 felett, mint amennyivel a 0,5 alatta van, így ez egy félrevezető aszimmetriát jelentene. Log-skálán nincs ilyen gond, a 2 ugyanannyival van az 1 felett, mint a 0,5 alatta, tehát a dolog szimmetrikus.
+Nem nehéz észrevenni a rokonságot az időbeli összehasonlításról szóló részben látott ábrával: a kettő lényegében egyezik, csak ott ugyanazon ország két különböző évét vetettük egybe, itt pedig két különböző ország ugyanazon évi adatait. (Ennek megfelelően minden ottani megjegyzés és limitáció érvényes erre az ábrára is.)

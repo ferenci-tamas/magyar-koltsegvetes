@@ -3,7 +3,7 @@
 # legends must match their colours), those that make the data files of the
 # download menu (kiadas.downloadFiles in js/download.js), whose files are read back
 # here independently of them, and those of the waterfall chart, its columns
-# (kiadas.waterfallColumns in js/country.js) and how its radio buttons follow each
+# (kiadas.waterfallColumns in js/waterfall.js) and how its radio buttons follow each
 # other (kiadas.waterfallFilters in js/filters.js, with stand-ins for them).
 # (tests/regression.R tests how the page works in a browser, but only against an
 # earlier version of it.) V8 may lack the Hungarian locale, so the labels are only
@@ -12,7 +12,7 @@
 testthat::local_edition(3)
 
 # A V8 context with ECharts (from echarts4r), js/kiadas.js, js/download.js,
-# js/country.js and js/filters.js (which only define functions as they're read), in a
+# js/waterfall.js and js/filters.js (which only define functions as they're read), in a
 # stand-in for the browser's window and document, and for its TextEncoder and Blob,
 # which V8 lacks: the bytes of a string in UTF-8, and a Blob's parts (strings, in
 # UTF-8, or bytes) joined as its `bytes`, with its `type`
@@ -41,7 +41,7 @@ js_context <- function() cached("js_context", {
             }")
   ctx$source(project_file("js", "kiadas.js"))
   ctx$source(project_file("js", "download.js"))
-  ctx$source(project_file("js", "country.js"))
+  ctx$source(project_file("js", "waterfall.js"))
   ctx$source(project_file("js", "filters.js"))
   ctx
 })
@@ -551,6 +551,30 @@ test_that("waterfallColumns() makes no columns without every value, or for ratio
   last <- \(columns) columns$contrast[length(columns$contrast)]
   expect_identical(last(waterfall_columns(shares, "difference", FALSE)), 0)
   expect_identical(last(waterfall_columns(shares, "ratio", TRUE)), 1)
+})
+
+test_that("pairPositions() places two sliders at their years or the nearest, but keeps them apart", {
+  skip_if_not_installed("V8")
+  # The positions (from 0) among `offered` of `years`, the year compared with first
+  positions <- \(offered, years) {
+    js("kiadas.pairPositions(%s, %s)", I(as.character(offered)), I(as.character(years)))
+  }
+  cash <- 2001:2025
+  # Their own years, if they're offered, in either order, or the same one
+  expect_identical(positions(cash, c(2010, 2015)), c(9L, 14L))
+  expect_identical(positions(cash, c(2015, 2010)), c(14L, 9L))
+  expect_identical(positions(cash, c(2020, 2020)), c(19L, 19L))
+  # Else the nearest ones, the earlier of two as near (as kiadas.offerYears() does)
+  expect_identical(positions(c(2001, 2003:2027), c(2002, 2010)), c(0L, 8L))
+  expect_identical(js("kiadas.nearestYear(%s, '2002')", I(c("2001", "2003"))), 0L)
+  # But the last two years of the plan, beyond the years of the actual spending, are the
+  # last two of those, not the last one twice; and the order stays, the year compared
+  # with moving away from the year examined, or the other way round at the end
+  expect_identical(positions(cash, c(2026, 2027)), c(23L, 24L))
+  expect_identical(positions(cash, c(2027, 2025)), c(24L, 23L))
+  expect_identical(positions(c(2001, 2003:2027), c(2002, 2001)), c(1L, 0L))
+  # Unless there's only one year to offer
+  expect_identical(positions(2001, c(2026, 2027)), c(0L, 0L))
 })
 
 test_that("waterfallFilters() hides the display while the ratios are chosen, keeping the one chosen", {

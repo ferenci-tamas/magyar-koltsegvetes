@@ -156,7 +156,7 @@ window.kiadas = (function() {
     // other parts only need those, and a country_contrast_chart() or a
     // country_contrast_heatmap() also the measure of the contrast it shows,
     // `contrast`: 'ratio' or 'difference'.
-    // A country_waterfall_chart() (see kiadas.countryWaterfall() there) gives the
+    // A country_waterfall_chart() (see kiadas.waterfall() in js/waterfall.js) gives the
     // rows of the table of the data it shows, the header first, `table`, which its
     // data files then have, and the description of its values for screen readers,
     // `described` (a list of its parts), as they can't be read from its series; and
@@ -349,16 +349,39 @@ window.kiadas = (function() {
       var input = fieldset.querySelector('input:checked');
       return input ? input.value : null;
     },
-    // Has the slider of a year `slider` (see year_slider() and comparison_filters()
-    // in charts.R) offer the years `offered` (in ascending order), whose position its
-    // value is, at `year` or, if it isn't among them, at the nearest one
-    offerYears: function(slider, offered, year) {
+    // The position among the years `offered` (in ascending order) of `year` or, if
+    // it isn't among them, of the nearest one (of two as near, the earlier one)
+    nearestYear: function(offered, year) {
       var at = 0;
       offered.forEach(function(y, i) {
         if (Math.abs(y - year) < Math.abs(offered[at] - year)) at = i;
       });
+      return at;
+    },
+    // Has the slider of a year `slider` (see year_slider() and comparison_filters()
+    // in charts.R) offer the years `offered` (in ascending order), whose position its
+    // value is, at `year` or, if it isn't among them, at the nearest one
+    offerYears: function(slider, offered, year) {
       slider.max = offered.length - 1;
-      slider.value = at;
+      slider.value = kiadas.nearestYear(offered, year);
+    },
+    // The positions among the years `offered` (in ascending order) of the two years
+    // `years` of a pair of sliders (as those of a year_waterfall_chart() in charts.R):
+    // of each, or if it isn't among them, of the nearest one (see nearestYear()). But
+    // two different years that would so end up at the same position are kept apart,
+    // in the same order: the first moves on to the next position on its side of the
+    // second (as the year compared with, from the year examined to the one before it),
+    // or if there's none, the second to the next one on the other side (unless only
+    // one year is offered)
+    pairPositions: function(offered, years) {
+      var at = years.map(function(year) { return kiadas.nearestYear(offered, year); });
+      var first = Number(years[0]), second = Number(years[1]);
+      if (at[0] === at[1] && first !== second && offered.length > 1) {
+        var side = first < second ? -1 : 1, next = at[0] + side;
+        if (next >= 0 && next < offered.length) at[0] = next;
+        else at[1] -= side;
+      }
+      return at;
     },
     // The year of `offered` that the slider of a year `slider` is at (see
     // offerYears()), which this shows beside the slider, gives to screen readers as

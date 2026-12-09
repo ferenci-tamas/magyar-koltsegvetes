@@ -189,6 +189,38 @@ test_that("the waterfall chart's title names the groups of countries after their
     c("Ausztria", "az EU27", "az EU15", "az EU11", "a V4", "Magyarország"), countries))
 })
 
+test_that("the title of the waterfall chart of two years suffixes them by vowel harmony", {
+  h <- helpers()
+  # By the last word of the number as it's said: öt, tíz, három, húsz, hat, hét, ezer
+  years <- c("1995", "2010", "2003", "2020", "2026", "2027", "2000")
+  forms <- h$year_title_forms(years)
+  expect_identical(unlist(forms$from), setNames(
+    c("1995-ről", "2010-ről", "2003-ról", "2020-ról", "2026-ról", "2027-ről", "2000-ről"),
+    years))
+  expect_identical(unlist(forms$to), setNames(
+    c("1995-re", "2010-re", "2003-ra", "2020-ra", "2026-ra", "2027-re", "2000-re"), years))
+})
+
+test_that("year_waterfall_chart() needs the names of the axis of both measures to show the ratios", {
+  h <- helpers()
+  expect_error(h$year_waterfall_chart("prop", list(ratio = "r"), "%"), "`axis_name` must be")
+  expect_error(h$year_waterfall_chart("prop", "d", "%", contrast = "ratio"),
+               "names their axis")
+})
+
+test_that("year_waterfall_chart() hides the buttons of the display if it shows the ratios at first", {
+  h <- helpers()
+  # The div around them, in the chart's HTML
+  cell <- \(contrast) {
+    chart <- h$year_waterfall_chart("propgdp", list(ratio = "r", difference = "d"), "%",
+                                    contrast = contrast, id = "t")
+    html <- xml2::read_html(as.character(htmltools::renderTags(chart)$html))
+    xml2::xml_parent(xml2::xml_find_first(html, "//fieldset[@id='t_display_choice']"))
+  }
+  expect_false(is.na(xml2::xml_attr(cell("ratio"), "hidden")))
+  expect_true(is.na(xml2::xml_attr(cell("difference"), "hidden")))
+})
+
 test_that("country_waterfall_chart() refuses to compare a country with itself", {
   h <- helpers()
   expect_error(h$country_waterfall_chart("prop", "a", "%", from = "HU", to = "HU"),

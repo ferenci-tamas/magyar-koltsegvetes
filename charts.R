@@ -1,8 +1,8 @@
 # The functions that draw the charts of kiadas.qmd (category_chart(),
-# plan_actual_chart(), plan_actual_heatmap(), country_lines_chart(),
-# country_contrast_chart(), country_heatmap(), country_contrast_heatmap(),
-# country_chart(), country_stack_chart() and country_waterfall_chart()), and their
-# helpers. They use
+# year_waterfall_chart(), plan_actual_chart(), plan_actual_heatmap(),
+# country_lines_chart(), country_contrast_chart(), country_heatmap(),
+# country_contrast_heatmap(), country_chart(), country_stack_chart() and
+# country_waterfall_chart()), and their helpers. They use
 # data.table, echarts4r, RawData, HURawData and CategoryPaths, and CountryTable and
 # country_groups (see countries.R), so kiadas.qmd sources this after attaching the
 # packages and defining the data (category_names, plan_actual_labels and
@@ -21,7 +21,7 @@ kiadas_dependency <- htmltools::htmlDependency(
   "kiadas", "1.0", src = normalizePath("js", mustWork = TRUE),
   script = c(list("kiadas.js", "filters.js"),
              lapply(c("layout.js", "download.js", "category.js", "plan-actual.js",
-                      "country.js"), \(src) list(src = src, defer = NA))),
+                      "country.js", "waterfall.js"), \(src) list(src = src, defer = NA))),
   all_files = FALSE
 )
 
@@ -746,6 +746,14 @@ heatmap_row_names <- function(paths) {
        as.list(setNames(nameLabel, code)))
 }
 
+# The classification that each type of data of HURawData comes in, by its type: the
+# budget's cash-based data in the Hungarian one, Eurostat's accrual-based data in
+# COFOG. The charts of the parts of a whole only show a type of data in its own
+# classification, as only there do the parts add up to the whole: the categories
+# mapped from the other classification leave gaps
+native_classification <- c(original_plan = "Magyar", actual = "Magyar",
+                           actual_cofog = "Nemzetközi (COFOG)")
+
 # The data of a category_chart() (see there) of the columns `var` of HURawData: the
 # `values` of hu_values(), of `var` and, in a heatmap (with `heatmap = TRUE`), of the
 # spending (value), by which its rows are sized; the `years` of the x axis, all
@@ -769,13 +777,8 @@ category_data <- function(var, parts = FALSE, heatmap = FALSE) {
   # different whole in each, so here a path is a row of HURawData in one
   # classification. The main group dropdown picks the whole: a main group, made up
   # of its subgroups, or "Összesen", made up of the main groups. Each type of data
-  # only appears in the classification it comes in (the budget's cash-based data in
-  # the Hungarian one, Eurostat's accrual-based data in COFOG), as only there do the
-  # parts add up to the whole: the categories mapped from the other classification
-  # leave gaps
-  native <- c(original_plan = "Magyar", actual = "Magyar",
-              actual_cofog = "Nemzetközi (COFOG)")
-  paths <- CategoryPaths[classification == native[HURawData$type[key]], .(
+  # only appears in the classification it comes in (see native_classification)
+  paths <- CategoryPaths[classification == native_classification[HURawData$type[key]], .(
     classification, main = fifelse(sub == "Összesen", "Összesen", main),
     typeLabel = HURawData$typeLabel[key], nameLabel, code = node
   )]
@@ -1469,11 +1472,13 @@ add_part_legend <- function(chart, shown = NULL) {
 # input of its name), the title is `title` with "{from}" replaced by the form in
 # title_forms$from of the first one's name (as "Ausztriától", or "az EU27-től"), and
 # "{to}" by the form in title_forms$to of the second one's, with its first letter
-# capitalized, in case it starts with an article
+# capitalized, in case it starts with an article. Where the two are sliders, it's the
+# forms of the years chosen with them. With `end_id`, the id of radio buttons, the
+# title ends with their choice, after ": "
 add_chart_layout <- function(chart, title, ids, parts = FALSE, relative = FALSE,
                              row_height = NULL, min_plot_height = 0, second = TRUE,
                              watch_ids = NULL, year_label = if (relative) "bázisév: ",
-                             modes = NULL, title_forms = NULL) {
+                             modes = NULL, title_forms = NULL, end_id = NULL) {
   # The title, if any, with room for it above the plot, and room for the legend
   # below it: ECharts puts the legend at the bottom, and wraps it into more lines
   # when the chart is too narrow for one (as on phones, or showing parts, when it
@@ -1494,7 +1499,9 @@ add_chart_layout <- function(chart, title, ids, parts = FALSE, relative = FALSE,
           minPlotHeight = min_plot_height, watchIds = as.list(watch_ids),
           namesId = category_names$id, modes = modes
         ),
-        if (!is.null(title_forms)) list(titleForms = title_forms)
+        # Only where given, so that the others' data stay as they were
+        if (!is.null(title_forms)) list(titleForms = title_forms),
+        if (!is.null(end_id)) list(endId = end_id)
       ))
 }
 
@@ -2241,14 +2248,15 @@ country_filters <- function(ids, categories, category, var, var_label, years = N
 }
 
 # The slider of the year of a chart of the countries (see country_filters() and
-# country_waterfall_filters()), with the id `id`, for the row of its filters: at
-# first at `year` among `years`, with the chosen year beside it. The chart takes it
-# over once it's drawn, offering the years it has data for (see add_country_bars())
-year_slider <- function(id, years, year) {
+# country_waterfall_filters()), or of either year of a year_waterfall_chart(), with
+# the id `id`, for the row of its filters: at first at `year` among `years`, with the
+# chosen year beside it, after `label`. The chart takes it over once it's drawn,
+# offering the years it has data for (see add_country_bars())
+year_slider <- function(id, years, year, label = "Év: ") {
   filter_cell(
     wide = TRUE,
     htmltools::tags$label(
-      class = "form-label small mb-1", `for` = id, "Év: ",
+      class = "form-label small mb-1", `for` = id, label,
       # The chosen year, which the chart updates, and also gives to screen readers
       # as the value of the slider
       htmltools::tags$span(id = paste0(id, "_value"), `aria-hidden` = "true", year)
@@ -3294,7 +3302,7 @@ country_title_forms <- function(countries) {
 # the main groups make no waterfall, as they don't add up to
 # that of the whole (which is their average, weighted by the first country's shares of
 # its whole spending), so they're only shown as bars, and while they're shown, the
-# radio buttons of the display are hidden (see country_waterfall_filters()). As a log
+# radio buttons of the display are hidden (see waterfall_filters()). As a log
 # axis can't show a ratio that isn't positive, the slider then only offers the years in
 # which both countries spent more than 0 on every main group.
 # The y axis, of the differences (in difference_unit() of `unit`), always includes 0,
@@ -3318,8 +3326,10 @@ country_title_forms <- function(countries) {
 # those of the other charts of the countries, so that it shares theirs. As in
 # category_chart(), each call has its own element ids (made from `id`), and the chart
 # is only drawn once it comes near the viewport, then starting from the current
-# choices of its controls. The helpers of country_chart() and of category_chart()
-# make its parts
+# choices of its controls. The helpers below, those that it shares with a
+# year_waterfall_chart() (waterfall_axis_names() and the others after
+# add_country_waterfall()), and those of country_chart() and of category_chart() make
+# its parts
 country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
                                     from = "EU27", to = "HU", choose_to = FALSE,
                                     display = c("bars", "waterfall"),
@@ -3332,18 +3342,8 @@ country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_labe
   contrast <- match.arg(contrast)
   if (identical(from, to)) stop("`from` and `to` must be different countries")
   # The measures that the chart shows, and the names of the axis of each, by column
-  contrasted <- is.list(axis_name)
-  if (contrasted && !setequal(names(axis_name), c("ratio", "difference"))) {
-    stop("`axis_name` must be the names for the differences, or a list of the names ",
-         "for the ratios (`ratio`) and for the differences (`difference`)")
-  }
-  if (!contrasted && contrast == "ratio") {
-    stop("The chart can only show the ratios at first if `axis_name` names their axis")
-  }
-  measures <- if (contrasted) c("ratio", "difference") else "difference"
-  axis_names <- lapply(setNames(measures, measures), \(k) {
-    rep_len(if (contrasted) axis_name[[k]] else axis_name, length(var))
-  })
+  axis_names <- waterfall_axis_names(var, axis_name, contrast)
+  contrasted <- length(axis_names) > 1
   # The dropdowns of the two countries (or for a fixed second one, a hidden input of
   # its name: see country_waterfall_filters()) take the places of the main group and
   # the subgroup dropdowns of country_ids(), where add_chart_layout() looks for them.
@@ -3379,74 +3379,20 @@ country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_labe
   if (!length(years)) stop("No year with data for both ", toString(pair))
   year <- max(years)
 
-  # The series that add_country_waterfall() fills in: the connectors of the columns, a
-  # line through where each column ends, stepping at each column, under the columns,
-  # so that only its parts between them show (its colour is its own, as that of the
-  # diagonal of a plan_actual_chart()); and the columns, each stacked on a transparent
-  # base whatever their signs, so that a step down goes down from the top of its base,
-  # and a step from below 0 starts there (as a ratio does from its base of 1, on the
-  # log axis). The labels of the x axis stay at the bottom
-  # of the plot, out of the way of the columns below 0, without its line and ticks,
-  # and the line of 0 (of 1, for the ratios) is drawn across the plot instead, in the
-  # colour of the line of the y axis. (Without the categories of the x axis, which
-  # add_country_waterfall() adds at once, as an empty list of them here would make
-  # echarts4r's e_x_axis() warn)
-  chart <- e_chart(elementId = ids$chart)
-  chart$x$opts$xAxis <- list(list(type = "category",
-                                  axisLine = list(show = FALSE, onZero = FALSE),
-                                  axisTick = list(show = FALSE)))
-  chart$x$opts$series <- list(
-    list(id = "connector", type = "line", step = "end", data = list(), symbol = "none",
-         silent = TRUE, z = 1, color = "#888", lineStyle = list(width = 1)),
-    list(id = "base", type = "bar", stack = "waterfall", data = list(), silent = TRUE,
-         itemStyle = list(color = "transparent"), emphasis = list(disabled = TRUE)),
-    list(id = "column", type = "bar", stack = "waterfall", stackStrategy = "all",
-         data = list(),
-         markLine = list(data = list(list(yAxis = 0)), symbol = "none", silent = TRUE,
-                         animation = FALSE, label = list(show = FALSE),
-                         emphasis = list(disabled = TRUE),
-                         lineStyle = list(color = "#6e7079", type = "solid", width = 1)))
-  )
-  chart <- chart |>
-    # Of series without names, which the title tells about
-    e_legend(show = FALSE) |>
-    # Formatted by add_country_waterfall(), for the hovered column: kept within the
-    # chart, with its lines wrapped, as the tooltip of the lines in
-    # add_category_lines()
-    e_tooltip(trigger = "axis", axisPointer = list(type = "shadow"), confine = TRUE,
-              extraCssText = "white-space: normal;") |>
-    # A value axis, which add_country_waterfall() makes logarithmic for the ratios
-    e_y_axis(name = axis_names[[contrast]][[1]],
-             axisLabel = list(formatter = axis_number_label)) |>
-    add_chart_frame(x_name = "Kategória") |>
-    # ECharts shrinks the plot so that the labels of the x axis (see below) end
-    # within these bounds, which leave room for the credit below them, as in a
-    # country_chart()
-    e_grid(outerBounds = list(left = 0, right = 0, top = 0, bottom = 25))
-  # Every column is labelled, vertically, as in a country_chart()
-  # (add_country_waterfall() also breaks the long names of the main groups into lines)
-  chart$x$opts$xAxis[[1]]$axisLabel <- modifyList(chart$x$opts$xAxis[[1]]$axisLabel,
-                                                  list(interval = 0, rotate = 90))
-  chart <- chart |>
+  chart <- waterfall_frame(ids$chart, axis_names[[contrast]][[1]]) |>
     add_country_waterfall(ids, data, parts, columns, axis_names, contrast, year, unit,
                           fraction_digits) |>
-    add_chart_description(
-      paste("Vízesésdiagram: a célország főcsoportonkénti eltérései az",
-            "összehasonlítási alaptól, csökkenő sorrendben, nulláról induló",
-            "lépcsőkként, az utolsó oszlop az összes kiadásuk eltérése"),
-      unit_suffix, fraction_digits,
-      # While it shows the bars (see add_country_waterfall())
-      modes = list(bars = list(type = paste(
-        "Oszlopdiagram: a célország főcsoportonkénti eltérései az összehasonlítási",
-        "alaptól, csökkenő sorrendben, az utolsó oszlop az összes kiadásuk eltérése"
-      ))),
-      # While it shows the ratios, which it always shows as bars
-      contrasts = if (contrasted) list(ratio = list(modes = list(bars = list(type = paste(
-        "Oszlopdiagram logaritmikus tengellyel: a célország főcsoportonkénti kiadásai",
-        "az összehasonlítási alap többszörösében, csökkenő sorrendben, az utolsó",
-        "oszlop az összes kiadásuk hányadosa"
-      )))))
-    ) |>
+    add_waterfall_description(unit_suffix, fraction_digits, contrasted, c(
+      waterfall = paste("Vízesésdiagram: a célország főcsoportonkénti eltérései az",
+                        "összehasonlítási alaptól, csökkenő sorrendben, nulláról induló",
+                        "lépcsőkként, az utolsó oszlop az összes kiadásuk eltérése"),
+      bars = paste("Oszlopdiagram: a célország főcsoportonkénti eltérései az",
+                   "összehasonlítási alaptól, csökkenő sorrendben, az utolsó oszlop az",
+                   "összes kiadásuk eltérése"),
+      ratio = paste("Oszlopdiagram logaritmikus tengellyel: a célország főcsoportonkénti",
+                    "kiadásai az összehasonlítási alap többszörösében, csökkenő",
+                    "sorrendben, az utolsó oszlop az összes kiadásuk hányadosa")
+    )) |>
     # The title names the two countries, and the year
     add_chart_layout(title, ids, year_label = "",
                      title_forms = country_title_forms(countries))
@@ -3462,22 +3408,14 @@ country_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_labe
 }
 
 # The controls of a country_waterfall_chart() (see there), with the ids `ids` (see
-# there), in a row (see filter_row()): the dropdown of the first country, at first at
-# pair[[1]], offering `countries` but the second one, pair[[2]], which is fixed: a
+# there), in a row (see waterfall_filters(), which `var`, `var_label`, `display`,
+# `contrast` and `contrast_label` go to): the dropdown of the first country, at first
+# at pair[[1]], offering `countries` but the second one, pair[[2]], which is fixed: a
 # hidden input of its name, which the chart and its title read as they would a
 # dropdown. Or with `choose_to = TRUE`, the dropdowns of both countries, each offering
 # all of `countries`, at first at the one of `pair`. Each dropdown is at least 12rem
-# wide. Then the radio buttons of the columns `var`, if there are several, labelled
-# `var_label`; if the chart shows the ratios too (with ids$contrast), those of the
-# measure, labelled `contrast_label`, in the order of the radio buttons of the method
-# of the comparison of the other charts, at first at `contrast`; those of the display,
-# at first at `display`; and the slider of the year, at first at `year` among `years`
-# (see year_slider()). The buttons of the display follow those of the measure, at once,
-# as the page is read, as the chart only starts listening once it's drawn: while the
-# ratios are chosen, which are only shown as bars, the buttons of the display are
-# hidden (at first too, if `contrast` is "ratio"), with that of the bars checked, but
-# the display chosen is kept, and checked again when the differences are chosen (see
-# kiadas.waterfallFilters() in js/filters.js)
+# wide. Then the radio buttons of the chart, and the slider of the year, at first at
+# `year` among `years` (see year_slider())
 country_waterfall_filters <- function(ids, countries, pair, var, var_label, years, year,
                                       display, choose_to, contrast = "difference",
                                       contrast_label = NULL) {
@@ -3494,37 +3432,19 @@ country_waterfall_filters <- function(ids, countries, pair, var, var_label, year
     )
   }
 
-  filter_row(
-    dropdown(ids$main, "Összehasonlítási alap:", pair[[1]],
-             if (choose_to) countries else setdiff(countries, pair[[2]])),
-    if (choose_to) {
-      dropdown(ids$sub, "Célország:", pair[[2]], countries)
-    } else {
-      htmltools::tags$input(type = "hidden", id = ids$sub, value = pair[[2]])
-    },
-    if (length(var) > 1) {
-      filter_cell(radio_buttons(id = ids$var, label = var_label, choices = var,
-                                compact = TRUE))
-    },
-    if (!is.null(ids$contrast)) {
-      filter_cell(radio_buttons(id = ids$contrast, label = contrast_label,
-                                choices = c("Hányados" = "ratio", "Különbség" = "difference"),
-                                selected = contrast, compact = TRUE))
-    },
-    filter_cell(hidden = if (contrast == "ratio") NA,
-                radio_buttons(id = ids$display, label = "Megjelenítés módja:",
-                              choices = c("Oszlopdiagram" = "bars",
-                                          "Vízesés-diagram" = "waterfall"),
-                              selected = display, compact = TRUE)),
+  waterfall_filters(
+    ids,
+    htmltools::tagList(
+      dropdown(ids$main, "Összehasonlítási alap:", pair[[1]],
+               if (choose_to) countries else setdiff(countries, pair[[2]])),
+      if (choose_to) {
+        dropdown(ids$sub, "Célország:", pair[[2]], countries)
+      } else {
+        htmltools::tags$input(type = "hidden", id = ids$sub, value = pair[[2]])
+      }
+    ),
     year_slider(ids$base, years, year),
-    # After the controls, which it uses
-    if (!is.null(ids$contrast)) {
-      htmltools::tags$script(htmltools::HTML(sprintf(
-        "kiadas.waterfallFilters({contrastId: %s, displayId: %s});",
-        jsonlite::toJSON(ids$contrast, auto_unbox = TRUE),
-        jsonlite::toJSON(ids$display, auto_unbox = TRUE)
-      )))
-    }
+    var, var_label, display, contrast, contrast_label
   )
 }
 
@@ -3546,10 +3466,10 @@ country_waterfall_filters <- function(ids, countries, pair, var, var_label, year
 # second country's value divided by the first one's, as bars from 1 on a log axis of
 # base 2, in decreasing order, and the ratio of their whole spending (see
 # country_waterfall_chart()), which the chart then also tells its other parts (see
-# kiadas.waterfallColumns() in js/country.js). The columns are labelled with the
+# kiadas.waterfallColumns() in js/waterfall.js). The columns are labelled with the
 # names of the main groups, broken into as many lines as fit beside each other in a
-# column, up to three, the rest cut short (see js/country.js), and the y axis is named
-# after the column, in the names of the measure shown. The steps up (and the ratios
+# column, up to three, the rest cut short (see kiadas.waterfall()), and the y axis is
+# named after the column, in the names of the measure shown. The steps up (and the ratios
 # above 1) are blue and those down red, as the comparisons in a heatmap (see
 # diverging_colors), and the last column grey. The slider offers the years with a
 # value for every main group for both countries in the column (a positive one, for the
@@ -3565,35 +3485,378 @@ country_waterfall_filters <- function(ids, countries, pair, var, var_label, year
 # country_contrast_chart(). The data files have the same, in a row for each column,
 # and so does the description for screen readers (see kiadas.showView() in
 # js/kiadas.js). The hook's own `axisNames` are those of `contrast`, the measure shown
-# at first, as in a contrast chart
+# at first, as in a contrast chart. kiadas.waterfall() (in js/waterfall.js) draws the
+# columns, with the data of waterfall_hook_data()
 add_country_waterfall <- function(chart, ids, data, parts, columns, axis_names, contrast,
                                   year, unit, fraction_digits) {
-  by_column <- \(names) as.list(setNames(names, columns))
   htmlwidgets::onRender(chart, "kiadas.countryWaterfall",
     data = c(
       list(
         fromId = ids$main, toId = ids$sub, columnId = if (length(columns) > 1) ids$var,
         displayId = ids$display, yearId = ids$base, year = year,
-        columns = as.list(columns), axisNames = by_column(axis_names[[contrast]]),
+        columns = as.list(columns),
+        axisNames = as.list(setNames(axis_names[[contrast]], columns)),
         parts = as.list(parts$label), names = as.list(parts$name),
-        countries = as.list(data$countries), valuesId = data$values_id,
-        # In the headers of the data files, and after the numbers elsewhere, with as
-        # many decimals at most: of the values, their differences and their ratios
-        # (see compared_values())
-        units = list(value = unit, difference = difference_unit(unit), ratio = ""),
-        suffixes = list(value = unit_suffix_for(unit),
-                        difference = unit_suffix_for(difference_unit(unit)), ratio = ""),
-        digits = list(value = fraction_digits, difference = fraction_digits,
-                      ratio = compared_values(FALSE, unit)$digits),
-        colors = list(total = "#999999",
-                      up = diverging_colors$colors[[length(diverging_colors$colors)]],
-                      down = diverging_colors$colors[[1]])
+        countries = as.list(data$countries), valuesId = data$values_id
       ),
-      # The names of the axis of each measure, by its key, as kiadas.viewData() (in
-      # js/kiadas.js) takes them
-      if (!is.null(ids$contrast)) {
-        list(contrastId = ids$contrast,
-             contrasts = lapply(axis_names, \(names) list(axisNames = by_column(names))))
-      }
+      waterfall_hook_data(ids, columns, axis_names, unit, fraction_digits)
+    ))
+}
+
+# What the waterfall charts share (country_waterfall_chart(), which describes them,
+# and year_waterfall_chart()): the helpers below
+
+# The names of the y axis of a waterfall chart of the columns `var`, by the key of
+# each measure that it shows, by column: with `axis_name` a list of the names for the
+# ratios (`ratio`) and for the differences (`difference`), of both, else of the
+# differences alone, which `axis_name` then names (in either case, by column, or one
+# for all the columns). Stops unless `axis_name` is either, or if the chart is to show
+# the ratios at first (with `contrast` "ratio") without names for them
+waterfall_axis_names <- function(var, axis_name, contrast) {
+  contrasted <- is.list(axis_name)
+  if (contrasted && !setequal(names(axis_name), c("ratio", "difference"))) {
+    stop("`axis_name` must be the names for the differences, or a list of the names ",
+         "for the ratios (`ratio`) and for the differences (`difference`)")
+  }
+  if (!contrasted && contrast == "ratio") {
+    stop("The chart can only show the ratios at first if `axis_name` names their axis")
+  }
+  measures <- if (contrasted) c("ratio", "difference") else "difference"
+  lapply(setNames(measures, measures), \(k) {
+    rep_len(if (contrasted) axis_name[[k]] else axis_name, length(var))
+  })
+}
+
+# The chart of a waterfall chart, with the id `id`, and `axis_name` on its y axis, as
+# its data hook finds it: the series that the hook fills in (see kiadas.waterfall() in
+# js/waterfall.js), the connectors of the columns, a line through where each column
+# ends, stepping at each column, under the columns, so that only its parts between
+# them show (its colour is its own, as that of the diagonal of a plan_actual_chart());
+# and the columns, each stacked on a transparent base whatever their signs, so that a
+# step down goes down from the top of its base, and a step from below 0 starts there
+# (as a ratio does from its base of 1, on the log axis). The labels of the x axis stay
+# at the bottom of the plot, out of the way of the columns below 0, without its line
+# and ticks, and the line of 0 (of 1, for the ratios) is drawn across the plot
+# instead, in the colour of the line of the y axis. (Without the categories of the x
+# axis, which the hook adds at once, as an empty list of them here would make
+# echarts4r's e_x_axis() warn)
+waterfall_frame <- function(id, axis_name) {
+  chart <- e_chart(elementId = id)
+  chart$x$opts$xAxis <- list(list(type = "category",
+                                  axisLine = list(show = FALSE, onZero = FALSE),
+                                  axisTick = list(show = FALSE)))
+  chart$x$opts$series <- list(
+    list(id = "connector", type = "line", step = "end", data = list(), symbol = "none",
+         silent = TRUE, z = 1, color = "#888", lineStyle = list(width = 1)),
+    list(id = "base", type = "bar", stack = "waterfall", data = list(), silent = TRUE,
+         itemStyle = list(color = "transparent"), emphasis = list(disabled = TRUE)),
+    list(id = "column", type = "bar", stack = "waterfall", stackStrategy = "all",
+         data = list(),
+         markLine = list(data = list(list(yAxis = 0)), symbol = "none", silent = TRUE,
+                         animation = FALSE, label = list(show = FALSE),
+                         emphasis = list(disabled = TRUE),
+                         lineStyle = list(color = "#6e7079", type = "solid", width = 1)))
+  )
+  chart <- chart |>
+    # Of series without names, which the title tells about
+    e_legend(show = FALSE) |>
+    # Formatted by the data hook, for the hovered column: kept within the chart, with
+    # its lines wrapped, as the tooltip of the lines in add_category_lines()
+    e_tooltip(trigger = "axis", axisPointer = list(type = "shadow"), confine = TRUE,
+              extraCssText = "white-space: normal;") |>
+    # A value axis, which the data hook makes logarithmic for the ratios
+    e_y_axis(name = axis_name, axisLabel = list(formatter = axis_number_label)) |>
+    add_chart_frame(x_name = "Kategória") |>
+    # ECharts shrinks the plot so that the labels of the x axis (see below) end
+    # within these bounds, which leave room for the credit below them, as in a
+    # country_chart()
+    e_grid(outerBounds = list(left = 0, right = 0, top = 0, bottom = 25))
+  # Every column is labelled, vertically, as in a country_chart() (the data hook also
+  # breaks the long names of the main groups into lines)
+  chart$x$opts$xAxis[[1]]$axisLabel <- modifyList(chart$x$opts$xAxis[[1]]$axisLabel,
+                                                  list(interval = 0, rotate = 90))
+  chart
+}
+
+# The description of a waterfall chart for screen readers (see add_chart_description(),
+# which `unit_suffix` and `fraction_digits` go to), which names the kind of chart it
+# shows, as `types` says: the waterfall (`waterfall`), the bars of the differences
+# (`bars`) and, with `contrasted = TRUE`, as it shows the ratios too, which it always
+# shows as bars, theirs (`ratio`). The data hook describes the values itself
+add_waterfall_description <- function(chart, unit_suffix, fraction_digits, contrasted,
+                                      types) {
+  add_chart_description(
+    chart, types[["waterfall"]], unit_suffix, fraction_digits,
+    # While it shows the bars (see kiadas.waterfall() in js/waterfall.js)
+    modes = list(bars = list(type = types[["bars"]])),
+    # While it shows the ratios
+    contrasts = if (contrasted) {
+      list(ratio = list(modes = list(bars = list(type = types[["ratio"]]))))
+    }
+  )
+}
+
+# The controls of a waterfall chart, with the ids `ids` (`var`, `contrast` and
+# `display`, as country_waterfall_chart() names them), in a row (see filter_row()):
+# first `choices`, those of what it compares (as the dropdowns of the countries); the
+# radio buttons of the columns `var`, if there are several, labelled `var_label`; if
+# the chart shows the ratios too (with ids$contrast), those of the measure, labelled
+# `contrast_label`, in the order of the radio buttons of the method of the comparison
+# of the other charts, at first at `contrast`; those of the display, at first at
+# `display`; and then `sliders`, those of the years. The buttons of the display follow
+# those of the measure, at once, as the page is read, as the chart only starts
+# listening once it's drawn: while the ratios are chosen, which are only shown as bars,
+# the buttons of the display are hidden (at first too, if `contrast` is "ratio"), with
+# that of the bars checked, but the display chosen is kept, and checked again when the
+# differences are chosen (see kiadas.waterfallFilters() in js/filters.js)
+waterfall_filters <- function(ids, choices, sliders, var, var_label, display,
+                              contrast = "difference", contrast_label = NULL) {
+  filter_row(
+    choices,
+    if (length(var) > 1) {
+      filter_cell(radio_buttons(id = ids$var, label = var_label, choices = var,
+                                compact = TRUE))
+    },
+    if (!is.null(ids$contrast)) {
+      filter_cell(radio_buttons(id = ids$contrast, label = contrast_label,
+                                choices = c("Hányados" = "ratio", "Különbség" = "difference"),
+                                selected = contrast, compact = TRUE))
+    },
+    filter_cell(hidden = if (contrast == "ratio") NA,
+                radio_buttons(id = ids$display, label = "Megjelenítés módja:",
+                              choices = c("Oszlopdiagram" = "bars",
+                                          "Vízesés-diagram" = "waterfall"),
+                              selected = display, compact = TRUE)),
+    sliders,
+    # After the controls, which it uses
+    if (!is.null(ids$contrast)) {
+      htmltools::tags$script(htmltools::HTML(sprintf(
+        "kiadas.waterfallFilters({contrastId: %s, displayId: %s});",
+        jsonlite::toJSON(ids$contrast, auto_unbox = TRUE),
+        jsonlite::toJSON(ids$display, auto_unbox = TRUE)
+      )))
+    }
+  )
+}
+
+# The data of the render hook of a waterfall chart that kiadas.waterfall() (in
+# js/waterfall.js) reads, with the ids `ids` (see waterfall_filters()), of the columns
+# `columns` in `unit`, with the names of the axis of each measure in `axis_names` (see
+# waterfall_axis_names()): the units of the values, of their differences and of their
+# ratios, in the headers of the data files (`units`) and after the numbers elsewhere
+# (`suffixes`), with at most `fraction_digits` decimals, but two for the ratios
+# (`digits`, see compared_values()); the colours of the columns (see
+# add_country_waterfall()); and if the chart shows the ratios too, its radio buttons
+# of the measure (`contrastId`), and the names of the axis of each measure, by its key
+# and by column, as kiadas.viewData() (in js/kiadas.js) takes them (`contrasts`)
+waterfall_hook_data <- function(ids, columns, axis_names, unit, fraction_digits) {
+  c(
+    list(
+      units = list(value = unit, difference = difference_unit(unit), ratio = ""),
+      suffixes = list(value = unit_suffix_for(unit),
+                      difference = unit_suffix_for(difference_unit(unit)), ratio = ""),
+      digits = list(value = fraction_digits, difference = fraction_digits,
+                    ratio = compared_values(FALSE, unit)$digits),
+      colors = list(total = "#999999",
+                    up = diverging_colors$colors[[length(diverging_colors$colors)]],
+                    down = diverging_colors$colors[[1]])
+    ),
+    if (!is.null(ids$contrast)) {
+      list(contrastId = ids$contrast,
+           contrasts = lapply(axis_names, \(names) {
+             list(axisNames = as.list(setNames(names, columns)))
+           }))
+    }
+  )
+}
+
+# The filters and the waterfall chart of how Hungary's spending differed between two
+# years, main group by main group, in the column `var` of HURawData, as a
+# country_waterfall_chart() compares two countries in a year (see there, which
+# describes the columns, the radio buttons of the display and, with `axis_name` a list
+# of the names for the ratios and for the differences, those of the measure, and
+# `var_label`, `display`, `contrast` and `contrast_label`): how much more of the GDP,
+# or of the total spending, went to each main group in the year chosen with the slider
+# "Vizsgált év" (at first the last one with data) than in the year chosen with the
+# slider "Összehasonlítási év" (at first the one before it). The main groups are those
+# of the classification chosen with radio buttons ("Osztályozás", at first "Magyar"),
+# in the type of data chosen with further radio buttons ("Adat", at first "Tervezet
+# (pénzforgalmi)"), which only offer the types of data that come in it, as in a
+# category_chart() showing parts (see native_classification). Both sliders offer the
+# years with a value for every main group in the column (a positive one, for the
+# ratios), and when the choices change, each keeps its year, or moves to the nearest
+# one offered, but two different years are kept apart, in the same order (see
+# kiadas.pairPositions() in js/kiadas.js), so that the two latest years stay the two
+# latest when the type of data changes. The chart has no title if `title` is NULL, else
+# `title` with "{from}" replaced by the year compared with, and "{to}" by the year
+# examined, as the suffixes of year_title_forms() have them ("2026-ról 2027-re"),
+# followed by the type of data chosen. As in category_chart(), each call has its own
+# element ids (made from `id`), and the chart is only drawn once it comes near the
+# viewport, then starting from the current choices of its controls. The helpers below,
+# those that it shares with a country_waterfall_chart() (see there), and those of
+# category_chart() make its parts
+year_waterfall_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
+                                 display = c("bars", "waterfall"),
+                                 contrast = c("difference", "ratio"),
+                                 contrast_label = "Összevetés módja:",
+                                 id = paste0(var[[1]], "_year_waterfall")) {
+  display <- match.arg(display)
+  contrast <- match.arg(contrast)
+  # The measures that the chart shows, and the names of the axis of each, by column
+  axis_names <- waterfall_axis_names(var, axis_name, contrast)
+  contrasted <- length(axis_names) > 1
+  # The sliders of the two years take the places of the main group and the subgroup
+  # dropdowns of category_ids(), where add_chart_layout() looks for them: that of the
+  # year compared with (`main`), and that of the year examined (`sub`). The radio
+  # buttons of the measure and of the display are this chart's own
+  ids <- c(category_ids(id)[c("classification", "type", "var")],
+           list(contrast = if (contrasted) paste0(id, "_contrast_choice"),
+                display = paste0(id, "_display_choice"),
+                main = paste0(id, "_from_year"), sub = paste0(id, "_to_year")),
+           category_ids(id)[c("download", "chart")])
+  columns <- unname(var)
+  values <- hu_values(columns)
+  # As in category_chart()
+  unit_suffix <- unit_suffix_for(unit)
+  fraction_digits <- 1L
+  # The classification and the type of data chosen at first, as in category_chart()
+  start <- c(classification = "Magyar", type = "Tervezet (pénzforgalmi)")
+
+  # The main groups of each classification, in its own types of data: a path for each
+  # of their rows of HURawData, for the radio buttons of the classification and of the
+  # type, and each main group once, in the order of their codes (as CategoryPaths has
+  # them), with its code, label and name
+  mains <- CategoryPaths[node == parent &
+                           classification == native_classification[HURawData$type[key]]]
+  paths <- mains[, .(classification, typeLabel = HURawData$typeLabel[key])]
+  parts <- unique(mains[, .(classification, code = node, label = as.character(nameLabel),
+                            name = HURawData$name[key])])
+
+  # At first the last of the years with a value for every main group of the
+  # classification and the type of data chosen at first, in the first column (a
+  # positive one, for the ratios), examined, and compared with the year before it
+  shown <- mains[classification == start[["classification"]] &
+                   HURawData$typeLabel[key] == start[["type"]]]
+  value <- HURawData[[columns[[1]]]][shown$key]
+  counts <- table(HURawData$yearchr[shown$key][!is.na(value) &
+                                                 (contrast != "ratio" | value > 0)])
+  years <- sort(names(counts)[counts == uniqueN(shown$node)], method = "radix")
+  if (!length(years)) stop("No year with data for every main group")
+  pair <- c(years[max(1L, length(years) - 1L)], years[[length(years)]])
+
+  chart <- waterfall_frame(ids$chart, axis_names[[contrast]][[1]]) |>
+    add_year_waterfall(ids, values, parts, columns, axis_names, contrast, pair, unit,
+                       fraction_digits) |>
+    add_waterfall_description(unit_suffix, fraction_digits, contrasted, c(
+      waterfall = paste("Vízesésdiagram: a vizsgált év főcsoportonkénti eltérései az",
+                        "összehasonlítási évtől, csökkenő sorrendben, nulláról induló",
+                        "lépcsőkként, az utolsó oszlop az összes kiadás eltérése"),
+      bars = paste("Oszlopdiagram: a vizsgált év főcsoportonkénti eltérései az",
+                   "összehasonlítási évtől, csökkenő sorrendben, az utolsó oszlop az",
+                   "összes kiadás eltérése"),
+      ratio = paste("Oszlopdiagram logaritmikus tengellyel: a vizsgált év",
+                    "főcsoportonkénti kiadásai az összehasonlítási évi kiadások",
+                    "többszörösében, csökkenő sorrendben, az utolsó oszlop az összes",
+                    "kiadás hányadosa")
+    )) |>
+    # The title names the two years, and the type of data
+    add_chart_layout(title, ids,
+                     title_forms = year_title_forms(sort(unique(HURawData$yearchr),
+                                                         method = "radix")),
+                     end_id = ids$type)
+
+  # The files are also named after the measure and the display, as the images differ
+  # by them (the title names the years and the type of data)
+  chart_block(
+    htmltools::tagList(
+      values$elements,
+      year_waterfall_filters(ids, paths, var, var_label, years, pair, start, display,
+                             contrast, contrast_label)
+    ),
+    chart, ids, unit, choice_id = c(if (length(var) > 1) ids$var, ids$contrast, ids$display),
+    # As in the charts of the countries, the data files start with the name of the y
+    # axis, which tells what the values are relative to, and the measure
+    download_axis_name = TRUE
+  )
+}
+
+# The forms of the years `years` (as text) that the title of a year_waterfall_chart()
+# takes, each by the year: with "-ról" or "-ről" ("from") for the year compared with
+# (`from`), and with "-ra" or "-re" ("to") for the year examined (`to`), as the vowel
+# harmony of the number as it's said has it, which also decides between "-tól" and
+# "-től" (see ablative()): "2026-ról 2027-re", "2024-ről 2025-re"
+year_title_forms <- function(years) {
+  back <- endsWith(ablative(years), "-tól")
+  list(from = as.list(setNames(paste0(years, ifelse(back, "-ról", "-ről")), years)),
+       to = as.list(setNames(paste0(years, ifelse(back, "-ra", "-re")), years)))
+}
+
+# The controls of a year_waterfall_chart() (see there), with the ids `ids` (see
+# there), in a row (see waterfall_filters(), which `var`, `var_label`, `display`,
+# `contrast` and `contrast_label` go to): the radio buttons of the classification and
+# of the type of data, which only offer the types in the rows of `paths` of the chosen
+# classification, at first at those of `start` (as the radio buttons of a
+# category_chart() showing parts: see category_filters()); then the radio buttons of
+# the chart, and the sliders of the year examined and of the year compared with, at
+# first at the second and at the first year of `pair`, among `years` (see
+# year_slider())
+year_waterfall_filters <- function(ids, paths, var, var_label, years, pair, start,
+                                   display, contrast = "difference",
+                                   contrast_label = NULL) {
+  waterfall_filters(
+    ids,
+    htmltools::tagList(
+      filter_cell(radio_buttons(
+        id = ids$classification, label = "Osztályozás:",
+        choices = stringi::stri_sort(unique(paths$classification), locale = "hu"),
+        selected = start[["classification"]], compact = TRUE
+      )),
+      filter_cell(filter_radio_dependent(
+        id = ids$type, label = "Adat:", data = paths, group = ~typeLabel,
+        parent_id = ids$classification, parent_group = ~classification,
+        selected = start[["type"]], compact = TRUE
+      ))
+    ),
+    htmltools::tagList(
+      year_slider(ids$sub, years, pair[[2]], label = "Vizsgált év: "),
+      year_slider(ids$main, years, pair[[1]], label = "Összehasonlítási év: ")
+    ),
+    var, var_label, display, contrast, contrast_label
+  )
+}
+
+# The columns of a year_waterfall_chart() (see there), with the ids `ids` (see there),
+# as those of a country_waterfall_chart() (see add_country_waterfall(), which
+# describes them, and `axis_names`, `contrast`, `unit` and `fraction_digits`), but of
+# the year examined contrasted with the year compared with, in the type of data chosen
+# with its radio buttons, the values of hu_values() (`values`), of the main groups of
+# the classification chosen with its radio buttons (by classification, the `label`s
+# and the `name`s of `parts`), in the column chosen with the radio buttons (or in the
+# only one of `columns`). The sliders of the two years offer the years with a value for
+# every main group in the column (a positive one, for the ratios; if there are none,
+# the chosen years alone, when the chart is left empty), at first those of `pair` (the
+# year compared with first), and when the choices change, each keeps its year, or
+# moves to the nearest one offered, but two different years are kept apart (see
+# kiadas.pairPositions() in js/kiadas.js); each also shows its year, and keeps it for
+# the title, as in add_country_bars(). The tooltip shows the hovered column, by its
+# name: the values of the year examined and of the year compared with (in the last
+# column, the whole spending), each named by its year, and their difference or ratio,
+# and so do the data files and the description for screen readers
+add_year_waterfall <- function(chart, ids, values, parts, columns, axis_names, contrast,
+                               pair, unit, fraction_digits) {
+  htmlwidgets::onRender(chart, "kiadas.yearWaterfall",
+    data = c(
+      list(
+        classificationId = ids$classification, typeId = ids$type,
+        fromId = ids$main, toId = ids$sub, years = as.list(pair),
+        columnId = if (length(columns) > 1) ids$var, displayId = ids$display,
+        columns = as.list(columns),
+        axisNames = as.list(setNames(axis_names[[contrast]], columns)),
+        parts = lapply(split(parts, by = "classification"), \(p) {
+          list(labels = as.list(p$label), names = as.list(p$name))
+        }),
+        rowsId = values$rows, valuesIds = values$columns
+      ),
+      waterfall_hook_data(ids, columns, axis_names, unit, fraction_digits)
     ))
 }

@@ -99,6 +99,8 @@ ul.task-list li input[type="checkbox"] {
 
 <script src="site_libs/kiadas-1.0/country.js" defer=""></script>
 
+<script src="site_libs/kiadas-1.0/waterfall.js" defer=""></script>
+
 <link id="country_values_prop_propParent_propgdp-data-attachment" rel="attachment" href="site_libs/country_values_prop_propParent_propgdp-1.0.229214386/values.js">
 
 
@@ -544,7 +546,7 @@ ul.task-list li input[type="checkbox"] {
 <script>kiadas.defer("prop_stack_chart");</script>
 </div>
 </div>
-<p>Látványosság ide vagy oda, az ábrának megvan az a hátránya, hogy a legalsó és a legfelső sávok (GDP-arányos ábra esetén csak a legalsó sáv) kivételével a többi sáv alakulását nehéz érzékelni, mert egyszerre mozog az alsó és a felső végpontjuk. Ilyen szempontból jobb megoldás az, ha feladjuk a 100%-ig, illetve újraelosztási rátáig halmozódó elrendezést, bármilyen látványosak is, és inkább ugyanabban a koordinátarendszerben ábrázoljuk az összes görbét. Ennek az a hátránya, hogy túl sok görbe esetén nehezen áttekinthetővé válik, úgyhogy érdemes a dolgot néhány görbére korlátozni (alapértelmezett módon csak egy, az egészségügy jelenik meg, de a jelmagyarázaton továbbiak is kirajzolhatóak):</p>
+<p>Látványosság ide vagy oda, az ábrának megvan az a hátránya, hogy a legalsó és a legfelső sávok (GDP-arányos ábra esetén csak a legalsó sáv) kivételével a többi sáv alakulását nehéz érzékelni, mert egyszerre mozog az alsó és a felső végpontjuk. Ilyen szempontból jobb megoldás az, ha feladjuk a 100%-ig, illetve újraelosztási rátáig halmozódó elrendezést, bármilyen látványosak is, és inkább ugyanabban a koordinátarendszerben ábrázoljuk az összes görbét. Ennek az a hátránya, hogy túl sok görbe esetén nehezen áttekinthetővé válik, úgyhogy érdemes a dolgot néhány görbére korlátozni (alapértelmezett módon csak egy, az egészségügy jelenik meg, de a jelmagyarázaton a névre kattintva továbbiak is kirajzolhatóak):</p>
 <div class="cell">
 <div class="cell-output-display no-overflow-x">
 <div class="d-flex flex-wrap align-items-end row-gap-2 mb-3" style="column-gap: 1rem">
@@ -771,6 +773,115 @@ Bázisév:
 </div>
 <p>A fenti ábrán még egy csavar van: a sorok magassága arányos a kategória bázisévi abszolút arányával (négyzetgyökösen, hogy a kisebb kategóriák is jól látszódjanak). Ez azért jó, mert így az adott kategória <em>súlyáról</em> is van vizuális információ: minél magasabb a sor, annál jelentősebb kategóriáról beszélünk, ami a – bázisévi – arányát illeti. Így érzékelhető az is, hogy egy adott kategória esetleges nagy relatív növekedésének vagy csökkenésének mekkora jelentősége van az egész költségvetés szintjén.</p>
 <p>Még egy megjegyzés a fenti ábrához. Természetes a várakozás, hogy ha hányadost használunk, akkor az egyes években, tehát oszlopokban lévő értékek, azaz színek átlaga 1 legyen, ha a teljes kiadáshoz vagy a főcsoport kiadásaihoz viszonyítunk (hiszen ha valamire többet költünk arányában, akkor másra meg kevesebbet kell, mivel ezen arányok összege minden évben 1 – a GDP-arányos mutatóra épp ezért nem teljesül ez, mert ott az összeg, a teljes kiadás GDP-aránya sem feltétlenül állandó évről-évre). Ez valóban így is van, egy apró megjegyzéssel: a <em>súlyozott</em> átlag lesz 1, ahol a súlyok a bázisévi arányok. Az ábra ilyen szempontból is szerencsés: egy oszlopon belül a színek átlaga valóban 1 – ha mindegyiket épp a cellájának a magasságával súlyozzuk! (Pontosabban szólva a tényleges magasságával; az ábrán látható magasságok ettől picit eltérnek, hogy a kis magasságú sorok is jobban látszódjanak.) Ha nem hányadost használunk, hanem különbséget, akkor még egyszerűbb a helyzet: ez esetben a (súlyozatlan) összegek zárnak nullára, tehát az egyes oszlopok mind 0 összegűek; a magasságnak itt nincsen jelentősége.</p>
+<p>Köthetünk egy másik irányú kompromisszumot is a vizualizációban: megtehetjük, hogy nem a kategóriák, hanem az évek számát korlátozzuk. Így továbbra is tudunk ábrát készíteni az összes kategóriáról úgy, hogy nem kényszerülünk a kevésbé jól leolvasható hőtérkép használatára, ha ugyanis összesen két évre szorítkozunk – ami a gyakorlatban is fontos, sok összehasonlítás ilyen – akkor kényelmesen feltüntethető az összes csoport. Még közvetlenebb az összehasonlítás, ha itt is megtesszük azt, hogy választunk egy mutatót, amivel a változást mérjük (hányados vagy különbség), hiszen így akkor már nem két értéket, hanem csak egyet kell ábrázolni csoportonként. Ha a összevetést különbség használatával tesszük, tehát a két összehasonlított év GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl választható egy másik ábrázolás, az ún. vízesés-diagram is, mely látványosan mutatja azt is, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:</p>
+<div class="cell">
+<div class="cell-output-display">
+<div class="d-flex flex-wrap align-items-end row-gap-2 mb-3" style="column-gap: 1rem">
+<div class="flex-grow-1 flex-md-grow-0">
+<fieldset id="propgdp_year_waterfall_classification_filter">
+<legend class="form-label small mb-1">Osztályozás:</legend>
+<div class="btn-group d-flex">
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_classification_filter" id="propgdp_year_waterfall_classification_filter_1" value="Magyar" checked="">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_classification_filter_1">Magyar</label>
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_classification_filter" id="propgdp_year_waterfall_classification_filter_2" value="Nemzetközi (COFOG)">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_classification_filter_2">Nemzetközi (COFOG)</label>
+</div>
+</fieldset>
+</div>
+<div class="flex-grow-1 flex-md-grow-0">
+<fieldset id="propgdp_year_waterfall_type_filter">
+<legend class="form-label small mb-1">Adat:</legend>
+<div class="btn-group d-flex">
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_type_filter" id="propgdp_year_waterfall_type_filter_1" value="Tervezet (pénzforgalmi)" checked="">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_type_filter_1">Tervezet (pénzforgalmi)</label>
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_type_filter" id="propgdp_year_waterfall_type_filter_2" value="Tényleges (pénzforgalmi)">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_type_filter_2">Tényleges (pénzforgalmi)</label>
+</div>
+</fieldset>
+<script>kiadas.filterRadioDependent({contents: {"Magyar":"<legend class=\"form-label small mb-1\">Adat:<\/legend>\n<div class=\"btn-group d-flex\">\n  <input class=\"btn-check\" type=\"radio\" name=\"propgdp_year_waterfall_type_filter\" id=\"propgdp_year_waterfall_type_filter_1\" value=\"Tervezet (pénzforgalmi)\" checked/>\n  <label class=\"btn btn-sm btn-outline-primary\" for=\"propgdp_year_waterfall_type_filter_1\">Tervezet (pénzforgalmi)<\/label>\n  <input class=\"btn-check\" type=\"radio\" name=\"propgdp_year_waterfall_type_filter\" id=\"propgdp_year_waterfall_type_filter_2\" value=\"Tényleges (pénzforgalmi)\"/>\n  <label class=\"btn btn-sm btn-outline-primary\" for=\"propgdp_year_waterfall_type_filter_2\">Tényleges (pénzforgalmi)<\/label>\n<\/div>","Nemzetközi (COFOG)":"<legend class=\"form-label small mb-1\">Adat:<\/legend>\n<div class=\"btn-group d-flex\">\n  <input class=\"btn-check\" type=\"radio\" name=\"propgdp_year_waterfall_type_filter\" id=\"propgdp_year_waterfall_type_filter_1\" value=\"Tényleges (eredményszemléletű)\" checked/>\n  <label class=\"btn btn-sm btn-outline-primary\" for=\"propgdp_year_waterfall_type_filter_1\">Tényleges (eredményszemléletű)<\/label>\n<\/div>"}, selected: "Tervezet (pénzforgalmi)", id: "propgdp_year_waterfall_type_filter", parents: ["propgdp_year_waterfall_classification_filter"]});</script>
+</div>
+<div class="flex-grow-1 flex-md-grow-0">
+<fieldset id="propgdp_year_waterfall_var_choice">
+<legend class="form-label small mb-1">Arányosítás:</legend>
+<div class="btn-group d-flex">
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_var_choice" id="propgdp_year_waterfall_var_choice_1" value="propgdp" checked="">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_var_choice_1">GDP</label>
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_var_choice" id="propgdp_year_waterfall_var_choice_2" value="prop">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_var_choice_2">Összes kiadás</label>
+</div>
+</fieldset>
+</div>
+<div class="flex-grow-1 flex-md-grow-0">
+<fieldset id="propgdp_year_waterfall_contrast_choice">
+<legend class="form-label small mb-1">Összevetés módja:</legend>
+<div class="btn-group d-flex">
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_contrast_choice" id="propgdp_year_waterfall_contrast_choice_1" value="ratio">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_contrast_choice_1">Hányados</label>
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_contrast_choice" id="propgdp_year_waterfall_contrast_choice_2" value="difference" checked="">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_contrast_choice_2">Különbség</label>
+</div>
+</fieldset>
+</div>
+<div class="flex-grow-1 flex-md-grow-0">
+<fieldset id="propgdp_year_waterfall_display_choice">
+<legend class="form-label small mb-1">Megjelenítés módja:</legend>
+<div class="btn-group d-flex">
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_display_choice" id="propgdp_year_waterfall_display_choice_1" value="bars" checked="">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_display_choice_1">Oszlopdiagram</label>
+<input class="btn-check" type="radio" name="propgdp_year_waterfall_display_choice" id="propgdp_year_waterfall_display_choice_2" value="waterfall">
+<label class="btn btn-sm btn-outline-primary" for="propgdp_year_waterfall_display_choice_2">Vízesés-diagram</label>
+</div>
+</fieldset>
+</div>
+<div style="flex: 1 1 20rem">
+<label class="form-label small mb-1" for="propgdp_year_waterfall_to_year">
+Vizsgált év: 
+<span id="propgdp_year_waterfall_to_year_value" aria-hidden="true">2027</span>
+</label>
+<input type="range" class="form-range" id="propgdp_year_waterfall_to_year" min="0" max="25" step="1" value="25" aria-valuetext="2027">
+</div>
+<div style="flex: 1 1 20rem">
+<label class="form-label small mb-1" for="propgdp_year_waterfall_from_year">
+Összehasonlítási év: 
+<span id="propgdp_year_waterfall_from_year_value" aria-hidden="true">2026</span>
+</label>
+<input type="range" class="form-range" id="propgdp_year_waterfall_from_year" min="0" max="25" step="1" value="24" aria-valuetext="2026">
+</div>
+<script>kiadas.waterfallFilters({contrastId: "propgdp_year_waterfall_contrast_choice", displayId: "propgdp_year_waterfall_display_choice"});</script>
+</div>
+<div class="position-relative">
+<div class="echarts4r html-widget html-fill-item" id="propgdp_year_waterfall_chart" style="width:100%;height:500px;"></div>
+<script type="application/json" data-for="propgdp_year_waterfall_chart">{"x":{"theme":"","tl":false,"draw":true,"renderer":"canvas","events":[],"buttons":[],"settings":{"crosstalk_key":null,"crosstalk_group":null},"opts":{"yAxis":[{"show":true,"name":"Kiadás a GDP %-ában\n[eltérés az összehasonlítási évtől, százalékpont]","axisLabel":{"formatter":"kiadas.axisNumber"}}],"xAxis":[{"type":"category","axisLine":{"show":false,"onZero":false},"axisTick":{"show":false},"name":"Kategória","axisLabel":{"showMinLabel":true,"showMaxLabel":true,"hideOverlap":true,"interval":0,"rotate":90}}],"series":[{"id":"connector","type":"line","step":"end","data":[],"symbol":"none","silent":true,"z":1,"color":"#888","lineStyle":{"width":1}},{"id":"base","type":"bar","stack":"waterfall","data":[],"silent":true,"itemStyle":{"color":"transparent"},"emphasis":{"disabled":true}},{"id":"column","type":"bar","stack":"waterfall","stackStrategy":"all","data":[],"markLine":{"data":[{"yAxis":0}],"symbol":"none","silent":true,"animation":false,"label":{"show":false},"emphasis":{"disabled":true},"lineStyle":{"color":"#6e7079","type":"solid","width":1}}}],"legend":{"show":false,"type":"plain"},"tooltip":{"trigger":"axis","axisPointer":{"type":"shadow"},"confine":true,"extraCssText":"white-space: normal;"},"title":[{"bottom":0,"right":10,"subtarget":"blank","subtext":"Ferenci Tamás (medstat.hu)","sublink":"https://www.medstat.hu/"}],"grid":[{"outerBounds":{"left":0,"right":0,"top":0,"bottom":25}}]},"dispose":true},"evals":["opts.yAxis.0.axisLabel.formatter"],"jsHooks":{"render":[{"code":"function(el) { el.style.overflow = 'hidden'; }","data":null},{"code":"kiadas.yearWaterfall","data":{"classificationId":"propgdp_year_waterfall_classification_filter","typeId":"propgdp_year_waterfall_type_filter","fromId":"propgdp_year_waterfall_from_year","toId":"propgdp_year_waterfall_to_year","years":["2026","2027"],"columnId":"propgdp_year_waterfall_var_choice","displayId":"propgdp_year_waterfall_display_choice","columns":["propgdp","prop"],"axisNames":{"propgdp":"Kiadás a GDP %-ában\n[eltérés az összehasonlítási évtől, százalékpont]","prop":"Kiadás az összes kiadás %-ában\n[eltérés az összehasonlítási évtől, százalékpont]"},"parts":{"Magyar":{"labels":["Általános közösségi szolgáltatások (Magyar: F01, COFOG: GF0101–GF0106)","Védelem (Magyar: F02, COFOG: GF02)","Rendvédelem és közbiztonság (Magyar: F03, COFOG: GF03)","Oktatási tevékenységek és szolgáltatások (Magyar: F04, COFOG: GF09)","Egészségügy (Magyar: F05, COFOG: GF07)","Társadalombiztosítási és jóléti szolgáltatások (Magyar: F06, COFOG: GF10)","Lakásügyek, települési és közösségi tevékenységek és szolgáltatások (Magyar: F07, COFOG: GF06)","Szórakoztató, kulturális, vallási tevékenységek és szolgáltatások (Magyar: F08, COFOG: GF08)","Tüzelő- és üzemanyag, valamint energiaellátási feladatok (Magyar: F09, COFOG: -)","Mező-, erdő- , hal- és vadgazdálkodás (Magyar: F10, COFOG: -)","Bányászat és ipar (Magyar: F11, COFOG: -)","Közlekedési és távközlési tevékenységek és szolgáltatások (Magyar: F12, COFOG: -)","Egyéb gazdasági tevékenységek és szolgáltatások (Magyar: F13, COFOG: -)","Környezetvédelem (Magyar: F14, COFOG: GF05)","Államadósság-kezelés, államháztartás (Magyar: F15, COFOG: GF0107)","A főcsoportokba nem sorolható tételek (Magyar: F16, COFOG: -)"],"names":["Általános közösségi szolgáltatások","Védelem","Rendvédelem és közbiztonság","Oktatási tevékenységek és szolgáltatások","Egészségügy","Társadalombiztosítási és jóléti szolgáltatások","Lakásügyek, települési és közösségi tevékenységek és szolgáltatások","Szórakoztató, kulturális, vallási tevékenységek és szolgáltatások","Tüzelő- és üzemanyag, valamint energiaellátási feladatok","Mező-, erdő- , hal- és vadgazdálkodás","Bányászat és ipar","Közlekedési és távközlési tevékenységek és szolgáltatások","Egyéb gazdasági tevékenységek és szolgáltatások","Környezetvédelem","Államadósság-kezelés, államháztartás","A főcsoportokba nem sorolható tételek"]},"Nemzetközi (COFOG)":{"labels":["Általános közszolgáltatások (Magyar: F01 + F15, COFOG: GF01)","Védelem (Magyar: F02, COFOG: GF02)","Rendvédelem és közbiztonság (Magyar: F03, COFOG: GF03)","Gazdasági ügyek (Magyar: F09–F13, COFOG: GF04)","Környezetvédelem (Magyar: F14, COFOG: GF05)","Lakásügyek, települési és közösségi tevékenységek és szolgáltatások (Magyar: F07, COFOG: GF06)","Egészségügy (Magyar: F05, COFOG: GF07)","Szórakoztató, kulturális, vallási tevékenységek és szolgáltatások (Magyar: F08, COFOG: GF08)","Oktatási tevékenységek és szolgáltatások (Magyar: F04, COFOG: GF09)","Társadalombiztosítási és jóléti szolgáltatások (Magyar: F06, COFOG: GF10)"],"names":["Általános közszolgáltatások","Védelem","Rendvédelem és közbiztonság","Gazdasági ügyek","Környezetvédelem","Lakásügyek, települési és közösségi tevékenységek és szolgáltatások","Egészségügy","Szórakoztató, kulturális, vallási tevékenységek és szolgáltatások","Oktatási tevékenységek és szolgáltatások","Társadalombiztosítási és jóléti szolgáltatások"]}},"rowsId":"kiadas_data_d23ac320a989935d","valuesIds":{"propgdp":"kiadas_data_e3fba5b28233bf91","prop":"kiadas_data_784558310388e03a"},"units":{"value":"%","difference":"százalékpont","ratio":""},"suffixes":{"value":"%","difference":" százalékpont","ratio":""},"digits":{"value":1,"difference":1,"ratio":2},"colors":{"total":"#999999","up":"#2066AC","down":"#B2182B"},"contrastId":"propgdp_year_waterfall_contrast_choice","contrasts":{"ratio":{"axisNames":{"propgdp":"Kiadás a GDP arányában\n[az összehasonlítási évi érték többszörösében]","prop":"Kiadás az összes kiadás arányában\n[az összehasonlítási évi érték többszörösében]"}},"difference":{"axisNames":{"propgdp":"Kiadás a GDP %-ában\n[eltérés az összehasonlítási évtől, százalékpont]","prop":"Kiadás az összes kiadás %-ában\n[eltérés az összehasonlítási évtől, százalékpont]"}}}}},{"code":"kiadas.chartDescription","data":{"type":"Vízesésdiagram: a vizsgált év főcsoportonkénti eltérései az összehasonlítási évtől, csökkenő sorrendben, nulláról induló lépcsőkként, az utolsó oszlop az összes kiadás eltérése","unit":"%","digits":1,"rowNames":null,"points":null,"rowsName":"kategóriák","modes":{"bars":{"type":"Oszlopdiagram: a vizsgált év főcsoportonkénti eltérései az összehasonlítási évtől, csökkenő sorrendben, az utolsó oszlop az összes kiadás eltérése"}},"contrasts":{"ratio":{"modes":{"bars":{"type":"Oszlopdiagram logaritmikus tengellyel: a vizsgált év főcsoportonkénti kiadásai az összehasonlítási évi kiadások többszörösében, csökkenő sorrendben, az utolsó oszlop az összes kiadás hányadosa"}}}}}},{"code":"kiadas.chartLayout","data":{"title":"A magyar költségvetés kiadásainak változása {from} {to}","mainId":"propgdp_year_waterfall_from_year","secondId":"propgdp_year_waterfall_to_year","baseId":null,"yearLabel":null,"downloadId":"propgdp_year_waterfall_download","rowHeight":null,"minPlotHeight":0,"watchIds":[],"namesId":"kiadas_category_names","modes":null,"titleForms":{"from":{"1995":"1995-ről","1996":"1996-ról","1997":"1997-ről","1998":"1998-ról","1999":"1999-ről","2000":"2000-ről","2001":"2001-ről","2002":"2002-ről","2003":"2003-ról","2004":"2004-ről","2005":"2005-ről","2006":"2006-ról","2007":"2007-ről","2008":"2008-ról","2009":"2009-ről","2010":"2010-ről","2011":"2011-ről","2012":"2012-ről","2013":"2013-ról","2014":"2014-ről","2015":"2015-ről","2016":"2016-ról","2017":"2017-ről","2018":"2018-ról","2019":"2019-ről","2020":"2020-ról","2021":"2021-ről","2022":"2022-ről","2023":"2023-ról","2024":"2024-ről","2025":"2025-ről","2026":"2026-ról","2027":"2027-ről"},"to":{"1995":"1995-re","1996":"1996-ra","1997":"1997-re","1998":"1998-ra","1999":"1999-re","2000":"2000-re","2001":"2001-re","2002":"2002-re","2003":"2003-ra","2004":"2004-re","2005":"2005-re","2006":"2006-ra","2007":"2007-re","2008":"2008-ra","2009":"2009-re","2010":"2010-re","2011":"2011-re","2012":"2012-re","2013":"2013-ra","2014":"2014-re","2015":"2015-re","2016":"2016-ra","2017":"2017-re","2018":"2018-ra","2019":"2019-re","2020":"2020-ra","2021":"2021-re","2022":"2022-re","2023":"2023-ra","2024":"2024-re","2025":"2025-re","2026":"2026-ra","2027":"2027-re"}},"endId":"propgdp_year_waterfall_type_filter"}},{"code":"kiadas.downloadMenu","data":{"unit":"%","menuId":"propgdp_year_waterfall_download","choiceId":["propgdp_year_waterfall_var_choice","propgdp_year_waterfall_contrast_choice","propgdp_year_waterfall_display_choice"],"downloadAxisName":true,"rowNames":null,"points":null,"modes":null}}]}}</script>
+<div id="propgdp_year_waterfall_download" class="dropdown position-absolute" style="top: 0; right: 10px">
+<button aria-expanded="false" aria-label="Letöltés" class="btn btn-outline-secondary p-0 d-flex align-items-center justify-content-center" data-bs-toggle="dropdown" style="width: 2.5rem; height: 2.5rem" title="Letöltés" type="button">
+<i class="bi bi-download" aria-hidden="true"></i>
+</button>
+<ul class="dropdown-menu dropdown-menu-end">
+<li>
+<button type="button" class="dropdown-item py-2" data-format="png">Mentés képként (PNG)</button>
+</li>
+<li>
+<button type="button" class="dropdown-item py-2" data-format="jpg">Mentés képként (JPG)</button>
+</li>
+<li>
+<button type="button" class="dropdown-item py-2" data-format="svg">Mentés képként (SVG)</button>
+</li>
+<li>
+<hr class="dropdown-divider">
+</li>
+<li>
+<button type="button" class="dropdown-item py-2" data-format="xlsx">Adatok letöltése (XLSX)</button>
+</li>
+<li>
+<button type="button" class="dropdown-item py-2" data-format="csv">Adatok letöltése (CSV)</button>
+</li>
+</ul>
+</div>
+</div>
+<script>kiadas.defer("propgdp_year_waterfall_chart");</script>
+</div>
+</div>
+<p>A diagramon választható különbség helyett hányados is az összevetésre – ahogy már korábban is láttuk, a hányados jobban jellemzi a változás tartalmi jelentőségét az adott kategória szintjén, a különbség pedig a változás hatását az egész költségvetésben. A hányadost használó diagramhoz két megjegyzés kívánkozik. Az egyik, hogy ilyenkor csak oszlopdiagram van, vízesés-ábra nincs, ennek az oka az, hogy a hányadosokra nincs olyan „nullára zárási” tulajdonság, mint a különbségekre. (Logaritmálva lenne, de akkor lényegében visszakapjuk ugyanazt az ábrát, mint a különbségeknél, csak más tengelyfeliratokkal.) A másik, hogy ilyenkor a függőleges tengely automatikusan átáll log-skálára, ugyanis hányados esetén csak ennek van értelme: mivel a hányadosok szorzószámok, így a 2 ellentettje a 0,5 (ellentett abban az értelemben, hogy az egymás utáni alkalmazásuk a kiindulópontra visz minket, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>⋅</mo><mn>0</mn><mo>,</mo><mspace width="-0.167em"></mspace><mn>5</mn><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2 \cdot 0,\!5 = 1</annotation></semantics></math>), de lineáris skálán a 2 többel van az 1 felett, mint amennyivel a 0,5 alatta van, így ez egy félrevezető aszimmetriát jelentene. Log-skálán nincs ilyen gond, a 2 ugyanannyival van az 1 felett, mint a 0,5 alatta, tehát a dolog szimmetrikus.</p>
 </section>
 <section id="sec-kiadas-ido-real" class="level3" data-number="3.1.3">
 <h3 data-number="3.1.3" class="anchored" data-anchor-id="sec-kiadas-ido-real"><span class="header-section-number">3.1.3</span> Pénzösszegek átváltása évek között: az árindexek használata</h3>
@@ -1798,7 +1909,7 @@ Bázisév:
 <script>kiadas.defer("prop_country_stack_chart", ["country_values_prop_propParent_propgdp"]);</script>
 </div>
 </div>
-<p>Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog – csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz vagy országcsoporthoz), akkor máris jól ábrázolható a dolog. Ha a összevetést különbség használatával tesszük, tehát Magyarország és az összehasonlító ország GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl választható egy másik ábrázolás, az ún. vízesés-diagram is, mely látványosan mutatja azt is, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:</p>
+<p>Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog – csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz vagy országcsoporthoz), akkor máris jól ábrázolható a dolog. Ha a összevetést különbség használatával tesszük, tehát Magyarország és az összehasonlító ország GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl itt is választható vízesés-diagram is, mely ezúttal is látványosan mutatja, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:</p>
 <div class="cell">
 <div class="cell-output-display no-overflow-x">
 <div class="d-flex flex-wrap align-items-end row-gap-2 mb-3" style="column-gap: 1rem">
@@ -1912,7 +2023,7 @@ Bázisév:
 <script>kiadas.defer("propgdp_country_waterfall_chart", ["country_values_prop_propParent_propgdp"]);</script>
 </div>
 </div>
-<p>A diagramon választható különbség helyett hányados is az összevetésre – ahogy már korábban is láttuk, a hányados jobban jellemzi az eltérés tartalmi jelentőségét az adott kategória szintjén, a különbség pedig az eltérés hatását az egész költségvetésben. A hányadost használó diagramhoz két megjegyzés kívánkozik. Az egyik, hogy ilyenkor csak oszlopdiagram van, vízesés-ábra nincs, ennek az oka az, hogy a hányadosokra nincs olyan „nullára zárási” tulajdonság, mint a különbségekre. (Logaritmálva lenne, de akkor lényegében visszakapjuk ugyanazt az ábrát, mint a különbségeknél, csak más tengelyfeliratokkal.) A másik, hogy ilyenkor a függőleges tengely automatikusan átáll log-skálára, ugyanis hányados esetén csak ennek van értelme: mivel a hányadosok szorzószámok, így a 2 ellentettje a 0,5 (ellentett abban az értelemben, hogy az egymás utáni alkalmazásuk a kiindulópontra visz minket, <math display="inline" xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mn>2</mn><mo>⋅</mo><mn>0</mn><mo>,</mo><mspace width="-0.167em"></mspace><mn>5</mn><mo>=</mo><mn>1</mn></mrow><annotation encoding="application/x-tex">2 \cdot 0,\!5 = 1</annotation></semantics></math>), de lineáris skálán a 2 többel van az 1 felett, mint amennyivel a 0,5 alatta van, így ez egy félrevezető aszimmetriát jelentene. Log-skálán nincs ilyen gond, a 2 ugyanannyival van az 1 felett, mint a 0,5 alatta, tehát a dolog szimmetrikus.</p>
+<p>Nem nehéz észrevenni a rokonságot az időbeli összehasonlításról szóló részben látott ábrával: a kettő lényegében egyezik, csak ott ugyanazon ország két különböző évét vetettük egybe, itt pedig két különböző ország ugyanazon évi adatait. (Ennek megfelelően minden ottani megjegyzés és limitáció érvényes erre az ábrára is.)</p>
 
 
 </section>

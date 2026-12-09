@@ -29,7 +29,9 @@ column_meanings <- list(
 # ("value"), a comparison (by its key, see chart_comparisons() in charts.R), or in a
 # waterfall chart of the differences alone, the differences between two countries (a
 # waterfall chart that shows their ratios too names its axes as a contrast chart
-# does). A pattern the name must match (`must`), and one it mustn't (`not`)
+# does); in a waterfall chart of two years, their ratios ("years_ratio") or their
+# differences ("years_difference"). A pattern the name must match (`must`), and one
+# it mustn't (`not`)
 mode_meanings <- list(
   value = list(must = NULL, not = "bázisév|előző év|többszörös|eltérés"),
   relative = list(must = "bázisévi érték többszörösében", not = "előző év|eltérés"),
@@ -37,8 +39,17 @@ mode_meanings <- list(
   previous = list(must = "előző évi érték többszörösében", not = "bázisév|eltérés"),
   previousDifference = list(must = "eltérés az előző évtől", not = "bázisév|többszörös"),
   waterfall = list(must = "eltérés az összehasonlítási alaptól",
-                   not = "bázisév|előző év|többszörös")
+                   not = "bázisév|előző év|többszörös"),
+  years_ratio = list(must = "az összehasonlítási évi érték többszörösében",
+                     not = "bázisév|előző év|eltérés|többlet|összehasonlítási alap"),
+  years_difference = list(must = "eltérés az összehasonlítási évtől",
+                          not = "bázisév|előző év|többszörös|többlet|összehasonlítási alap")
 )
+
+# The functions of the waterfall charts (in charts.R), by the code of the render hook
+# that draws their columns
+waterfall_hooks <- c(country_waterfall_chart = "kiadas.countryWaterfall",
+                     year_waterfall_chart = "kiadas.yearWaterfall")
 
 # The functions of the contrast charts (in charts.R), which contrast the values of a
 # reference country with those of the others, by a measure chosen with radio buttons
@@ -74,7 +85,9 @@ chart_arg <- function(chart, name) {
 # and the name; and in a contrast chart, the measure of the contrast (`contrast`, NA in
 # the other charts), and the name of the reference country (`reference`), as in a
 # waterfall chart that shows the ratios too, whose reference is the country `to`. (The
-# hooks of these also have the names of the measure they show at first by themselves)
+# hooks of these also have the names of the measure they show at first by themselves.)
+# A waterfall chart of two years has no reference country: its measures are its modes
+# ("years_" and the measure)
 axis_names <- function() cached("axis_names", {
   rbindlist(lapply(page()$charts, \(chart) {
     widget <- chart$widgets[[1]]
@@ -97,7 +110,11 @@ axis_names <- function() cached("axis_names", {
       rows[mode == "value", mode := "waterfall"]
     }
     reference <- NA_character_
-    if (contrasted) {
+    if (chart$fun == "year_waterfall_chart") {
+      rows[is.na(contrast), contrast := if (contrasted) chart_arg(chart, "contrast")[[1]] else
+        "difference"]
+      rows[, `:=`(mode = paste0("years_", contrast), contrast = NA_character_)]
+    } else if (contrasted) {
       rows[is.na(contrast), contrast := chart_arg(chart, "contrast")[[1]]]
       env <- page()$env
       country <- chart_arg(chart, if (chart$fun %in% contrast_funs) "reference" else "to")
@@ -155,7 +172,7 @@ test_that("the calls give a name of the axis for each column, and a label for ea
       # A contrast chart has the names for each measure of the contrast, as a waterfall
       # chart that shows the ratios too has those of its axis
       if (chart$fun %in% contrast_funs ||
-          (chart$fun == "country_waterfall_chart" && is.list(names))) {
+          (chart$fun %in% names(waterfall_hooks) && is.list(names))) {
         expect_true(is.list(names) && setequal(names(names), names(contrast_meanings)),
                     label = sprintf("the measures of %s at line %d", arg, chart$line))
       } else names <- list(names)
@@ -228,9 +245,10 @@ test_that("every axis name has the unit of what it shows", {
   for (i in seq_len(nrow(names))) {
     row <- names[i]
     unit <- column_meanings[[row$column]]$unit
-    ratio <- row$mode %in% c("relative", "previous") || row$column == "ratio" ||
-      identical(row$contrast, "ratio")
-    difference <- grepl("Difference$", row$mode) || row$mode == "waterfall" ||
+    ratio <- row$mode %in% c("relative", "previous", "years_ratio") ||
+      row$column == "ratio" || identical(row$contrast, "ratio")
+    difference <- grepl("Difference$", row$mode) ||
+      row$mode %in% c("waterfall", "years_difference") ||
       identical(row$contrast, "difference")
     expected <- if (ratio) {
       !matches(row$label, "%|mrd ft|százalékpont")
@@ -346,14 +364,14 @@ test_that("the plans and the actual spending are paired with their labels", {
   expect_identical(unlist(hook_data(heatmap, "kiadas.categoryHeatmap")[[1]]$planActual), labels)
 })
 
-test_that("the waterfall chart reads its display from its buttons, and describes each", {
-  charts <- Filter(\(chart) chart$fun == "country_waterfall_chart", page()$charts)
-  expect_gt(length(charts), 0)
+test_that("the waterfall charts read their display from their buttons, and describe each", {
+  charts <- Filter(\(chart) chart$fun %in% names(waterfall_hooks), page()$charts)
+  expect_setequal(vapply(charts, `[[`, "", "fun"), names(waterfall_hooks))
   for (chart in charts) {
     widget <- chart$widgets[[1]]
     id <- sub("_chart$", "_display_choice", names(chart$widgets))
     label <- paste("the display of", names(chart$widgets))
-    expect_identical(hook_data(widget, "kiadas.countryWaterfall")[[1]]$displayId, id,
+    expect_identical(hook_data(widget, waterfall_hooks[[chart$fun]])[[1]]$displayId, id,
                      label = label)
     buttons <- page_radios()[group == id]
     expect_setequal(buttons$value, c("bars", "waterfall"))
@@ -404,17 +422,106 @@ test_that("the waterfall chart compares the country `to`, which is fixed unless 
   }
 })
 
-test_that("the waterfall chart shows the ratios too, by the buttons of the measure, as bars only", {
+test_that("the waterfall chart of two years compares them in the classification and type chosen", {
+  charts <- Filter(\(chart) chart$fun == "year_waterfall_chart", page()$charts)
+  expect_gt(length(charts), 0)
+  hu <- raw_data()[geo == "HU"]
+  type_label <- \(t) as.character(hu[type == t, typeLabel][1])
+  # The main groups of each classification, in the order of their codes, by their labels
+  # (by which the chart finds their rows) and their names (which label its columns)
+  mains <- list(
+    Magyar = unique(hu[!is.na(huncode) & huncode == huncodeParent,
+                       .(code = huncode, label = as.character(nameLabel), name)]),
+    `Nemzetközi (COFOG)` = unique(hu[!is.na(cofog) & cofog == cofogParent,
+                                     .(code = cofog, label = as.character(nameLabel), name)])
+  )
+  mains <- lapply(mains, \(m) m[order(code)])
+  for (chart in charts) {
+    widget <- chart$widgets[[1]]
+    prefix <- sub("_chart$", "", names(chart$widgets))
+    label <- paste("the years of", names(chart$widgets))
+    data <- hook_data(widget, "kiadas.yearWaterfall")[[1]]
+    # The radio buttons of the classification, at first at the Hungarian one, and those
+    # of the type of data, which only offer the types that come in the chosen
+    # classification (see native_classification in charts.R), at first the plan
+    expect_identical(data$classificationId, paste0(prefix, "_classification_filter"))
+    expect_identical(data$typeId, paste0(prefix, "_type_filter"))
+    classifications <- page_radios()[group == data$classificationId]
+    expect_identical(classifications$value, names(mains), label = label)
+    expect_identical(classifications[checked == TRUE, value], "Magyar", label = label)
+    types <- page_radios()[group == data$typeId & !is.na(parents)]
+    expect_identical(types[parents == "Magyar", value],
+                     c(type_label("original_plan"), type_label("actual")), label = label)
+    expect_identical(types[parents == "Nemzetközi (COFOG)", value],
+                     type_label("actual_cofog"), label = label)
+    expect_identical(types[parents == "Magyar" & checked == TRUE, value],
+                     type_label("original_plan"), label = label)
+    # The main groups of each classification
+    expect_setequal(names(data$parts), names(mains))
+    for (k in names(mains)) {
+      expect_identical(unlist(data$parts[[k]]$labels), mains[[k]]$label,
+                       label = paste(label, k))
+      expect_identical(unlist(data$parts[[k]]$names), mains[[k]]$name,
+                       label = paste(label, k))
+    }
+    # Their values, from the elements of JSON that the charts of the Hungarian
+    # categories share (see hu_values() in charts.R), of the columns of the chart
+    elements <- xml2::xml_attr(xml2::xml_find_all(
+      page_document(), "//script[@type='application/json']"
+    ), "id")
+    expect_true(all(c(data$rowsId, unlist(data$valuesIds)) %in% elements), label = label)
+    expect_setequal(names(data$valuesIds), unname(chart$args$var))
+    # At first the last year with a value for every main group of the plan, in the
+    # first column, examined, and compared with the one before it
+    column <- unname(chart$args$var)[[1]]
+    plan <- hu[type == "original_plan" & !is.na(huncode) & huncode == huncodeParent &
+                 !is.na(get(column))]
+    complete <- sort(plan[, .N, by = yearchr][N == nrow(mains$Magyar), yearchr])
+    expect_identical(unlist(data$years), tail(complete, 2), label = label)
+    # The sliders of the year examined, then of the year compared with, at first at
+    # those years among the complete ones, each with its year beside its name
+    sliders <- xml2::xml_find_all(page_document(), sprintf(
+      "//input[@type='range'][starts-with(@id, '%s_')]", prefix
+    ))
+    expect_identical(xml2::xml_attr(sliders, "id"), c(data$toId, data$fromId),
+                     label = label)
+    for (k in 1:2) {
+      year <- unlist(data$years)[[3 - k]]
+      expect_identical(xml2::xml_attr(sliders[[k]], "max"),
+                       as.character(length(complete) - 1), label = label)
+      expect_identical(xml2::xml_attr(sliders[[k]], "value"),
+                       as.character(match(year, complete) - 1), label = label)
+      name <- xml2::xml_find_first(page_document(), sprintf(
+        "//label[@for='%s']", xml2::xml_attr(sliders[[k]], "id")
+      ))
+      expect_identical(squish(xml2::xml_text(name)),
+                       paste(c("Vizsgált év:", "Összehasonlítási év:")[[k]], year),
+                       label = label)
+    }
+    # The title names the two years, whichever are chosen (see year_title_forms()),
+    # and ends with the type of data
+    layout <- hook_data(widget, "kiadas.chartLayout")[[1]]
+    expect_identical(c(layout$mainId, layout$secondId), c(data$fromId, data$toId),
+                     label = label)
+    expect_identical(layout$endId, data$typeId, label = label)
+    expect_match(layout$title, "{from}", fixed = TRUE, label = label)
+    expect_match(layout$title, "{to}", fixed = TRUE, label = label)
+    expect_setequal(names(layout$titleForms$from), unique(hu$yearchr))
+    expect_setequal(names(layout$titleForms$to), unique(hu$yearchr))
+  }
+})
+
+test_that("the waterfall charts show the ratios too, by the buttons of the measure, as bars only", {
   env <- page()$env
   charts <- Filter(\(chart) {
-    chart$fun == "country_waterfall_chart" && is.list(chart$args$axis_name)
+    chart$fun %in% names(waterfall_hooks) && is.list(chart$args$axis_name)
   }, page()$charts)
-  expect_gt(length(charts), 0)
+  expect_setequal(vapply(charts, `[[`, "", "fun"), names(waterfall_hooks))
   for (chart in charts) {
     widget <- chart$widgets[[1]]
     prefix <- sub("_chart$", "", names(chart$widgets))
     label <- paste("the measures of", names(chart$widgets))
-    data <- hook_data(widget, "kiadas.countryWaterfall")[[1]]
+    data <- hook_data(widget, waterfall_hooks[[chart$fun]])[[1]]
     # By its radio buttons, at first at `contrast`, which the data files are also named
     # after
     id <- paste0(prefix, "_contrast_choice")

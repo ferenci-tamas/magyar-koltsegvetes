@@ -13,8 +13,8 @@ kiadas.chartDescription = function(el, x, data) {
   // kiadas.modeData())
   var current = kiadas.modeData(el, data);
   // The description of the values shown, if the chart's data hook gives it itself
-  // with its view (as kiadas.countryWaterfall() in js/country.js does: see
-  // kiadas.showView())
+  // with its view (as that of a waterfall chart does: see kiadas.waterfall() in
+  // js/waterfall.js, and kiadas.showView())
   var described = null;
   kiadas.onFilter(el, function(view) { described = view.described || null; });
   // A value of the column `column`, with at most its decimals (see
@@ -177,6 +177,8 @@ kiadas.chartLayout = function(el, x, data) {
   // The slider of the year that the title ends with, if any (in relative mode,
   // of the base year)
   var base = data.baseId && document.getElementById(data.baseId);
+  // The radio buttons whose choice ends the title, if any (see titleText())
+  var end = data.endId && document.getElementById(data.endId);
   var download = document.getElementById(data.downloadId);
   // The data as they are for what the chart shows, if it switches between the
   // values and their ratios to the base year, which have a title of their own,
@@ -218,24 +220,37 @@ kiadas.chartLayout = function(el, x, data) {
     return group && sub && group + ', ' + sub;
   }
 
+  // The value of a control that the title names with data.titleForms: of a slider,
+  // the year chosen with it (see kiadas.chosenYear()), else that of the dropdown, or
+  // of the hidden input of a fixed country
+  function chosen(control) {
+    return control.type === 'range' ? control.dataset.year : control.value;
+  }
+
   // The title `title` for the choices of the filters: followed by their end (see
   // titleEnd()) or, with data.titleForms (see add_chart_layout()), with "{from}"
-  // replaced by the form of the value of the first dropdown in titleForms.from, and
-  // "{to}" by that of the second one's (or of the hidden input of a fixed country) in
-  // titleForms.to, with its first letter capitalized, in case it starts with an
-  // article. Undefined while either has no form, or a dropdown has no category chosen
+  // replaced by the form of the value of the first control (see chosen()) in
+  // titleForms.from, and "{to}" by that of the second one's in titleForms.to, with its
+  // first letter capitalized, in case it starts with an article. Undefined while
+  // either has no form, or a dropdown has no category chosen. With data.endId, the
+  // title then ends with the choice of those radio buttons, after ': ' (undefined
+  // while none is checked)
   function titleText(title) {
-    var forms = data.titleForms;
+    var forms = data.titleForms, text;
     if (forms) {
-      var from = forms.from[main.value], to = forms.to[second.value];
+      var from = forms.from[chosen(main)], to = forms.to[chosen(second)];
       if (from == null || to == null) return undefined;
-      var text = title.replace(/\{(from|to)\}/g, function(_, key) {
+      text = title.replace(/\{(from|to)\}/g, function(_, key) {
         return key === 'to' ? to : from;
       });
-      return text.charAt(0).toUpperCase() + text.slice(1);
+      text = text.charAt(0).toUpperCase() + text.slice(1);
+    } else {
+      var filtered = titleEnd();
+      text = filtered == null ? filtered : title + (filtered ? ': ' + filtered : '');
     }
-    var end = titleEnd();
-    return end == null ? end : title + (end ? ': ' + end : '');
+    if (text == null || !end) return text;
+    var ending = kiadas.checked(end);
+    return ending == null ? undefined : text + ': ' + ending;
   }
 
   // The items of the legend `model`
@@ -470,6 +485,7 @@ kiadas.chartLayout = function(el, x, data) {
   main.addEventListener('change', schedule);
   if (second) second.addEventListener('change', schedule);
   if (base) base.addEventListener('input', schedule);
+  if (end) end.addEventListener('change', schedule);
   data.watchIds.forEach(function(id) {
     document.getElementById(id).addEventListener('change', schedule);
   });

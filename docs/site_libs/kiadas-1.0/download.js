@@ -8,8 +8,8 @@ kiadas.downloadMenu = function(el, x, data) {
   // kiadas.modeData())
   var current = kiadas.modeData(el, data);
   // The rows of the table of the data shown, the header first, if the chart's data
-  // hook gives them itself with its view (as kiadas.countryWaterfall() in
-  // js/country.js does: see kiadas.showView())
+  // hook gives them itself with its view (as that of a waterfall chart does: see
+  // kiadas.waterfall() in js/waterfall.js, and kiadas.showView())
   var given = null;
   kiadas.onFilter(el, function(view) { given = view.table || null; });
 
