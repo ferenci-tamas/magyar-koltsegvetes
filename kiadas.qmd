@@ -200,6 +200,8 @@ year_waterfall_chart(
 
 A diagramon választható különbség helyett hányados is az összevetésre -- ahogy már korábban is láttuk, a hányados jobban jellemzi a változás tartalmi jelentőségét az adott kategória szintjén, a különbség pedig a változás hatását az egész költségvetésben. A hányadost használó diagramhoz két megjegyzés kívánkozik. Az egyik, hogy ilyenkor csak oszlopdiagram van, vízesés-ábra nincs, ennek az oka az, hogy a hányadosokra nincs olyan "nullára zárási" tulajdonság, mint a különbségekre. (Logaritmálva lenne, de akkor lényegében visszakapjuk ugyanazt az ábrát, mint a különbségeknél, csak más tengelyfeliratokkal.) A másik, hogy ilyenkor a függőleges tengely automatikusan átáll log-skálára, ugyanis hányados esetén csak ennek van értelme: mivel a hányadosok szorzószámok, így a 2 ellentettje a 0,5 (ellentett abban az értelemben, hogy az egymás utáni alkalmazásuk a kiindulópontra visz minket, $2 \cdot 0,\!5 = 1$), de lineáris skálán a 2 többel van az 1 felett, mint amennyivel a 0,5 alatta van, így ez egy félrevezető aszimmetriát jelentene. Log-skálán nincs ilyen gond, a 2 ugyanannyival van az 1 felett, mint a 0,5 alatta, tehát a dolog szimmetrikus.
 
+Az ábrán tetszőleges két év kiválasztható: ha egymást követő éveket állítunk be, akkor lényegében a már látott előző évhez viszonyítás ("mi a nyertese és vesztese egy adott költségvetésnek?") funkcióját kapjuk, de ez az ábra általánosabb, bármely év viszonyítható bármely évhez.
+
 ### Pénzösszegek átváltása évek között: az árindexek használata {#sec-kiadas-ido-real}
 
 Van azonban a viszonyításon túl még egy, alapvetően más irányból közelítő lehetőség a különböző évek összehasonlíthatóságának megteremtésére.
