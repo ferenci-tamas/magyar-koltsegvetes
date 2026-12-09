@@ -1,7 +1,8 @@
 // The controls of charts.R whose choices depend on other controls: the dropdowns and
 // the radio buttons of filter_select_dependent() and filter_radio_dependent()
 // (filterSelectDependent, filterRadioDependent, both with parentKey), and the
-// controls of the charts of the countries, of country_filters() (countryFilters).
+// controls of the charts of the countries, of country_filters() (countryFilters) and
+// of country_waterfall_filters() (waterfallFilters).
 // Each is called by the
 // script of the R function it's named after, as the page is read, with the values
 // of the control in `cfg`; the R function describes what it does. The large ones,
@@ -112,4 +113,32 @@ kiadas.countryFilters = function(cfg) {
   } else if (choice) {
     offer();
   }
+};
+
+// The script of country_waterfall_filters(): the radio buttons of the display with the
+// id cfg.displayId follow those of the measure with the id cfg.contrastId, at once
+// (as the browser may have restored their choices when reloading the page) and
+// whenever the measure changes. While the ratios are chosen, which are only shown as
+// bars, the buttons are hidden (the div around them, so that they leave no gap in the
+// row), with that of the bars checked, as the data files are named after it; while
+// the differences are, they're shown, with the display chosen with them checked, which
+// is kept meanwhile. (Checking a button raises no event, so the chart, which follows
+// the measure, reads the display as it's left here)
+kiadas.waterfallFilters = function(cfg) {
+  var contrast = document.getElementById(cfg.contrastId);
+  var display = document.getElementById(cfg.displayId);
+  var inputs = Array.from(display.querySelectorAll('input'));
+  var chosen = kiadas.checked(display);
+
+  function update() {
+    var ratios = kiadas.checked(contrast) === 'ratio';
+    display.parentElement.hidden = ratios;
+    inputs.forEach(function(input) {
+      input.checked = input.value === (ratios ? 'bars' : chosen);
+    });
+  }
+
+  display.addEventListener('change', function() { chosen = kiadas.checked(display); });
+  contrast.addEventListener('change', update);
+  update();
 };

@@ -160,7 +160,8 @@ window.kiadas = (function() {
     // rows of the table of the data it shows, the header first, `table`, which its
     // data files then have, and the description of its values for screen readers,
     // `described` (a list of its parts), as they can't be read from its series; and
-    // tells what it shows, `display`: 'waterfall' or 'bars'
+    // tells what it shows, `display`: 'waterfall' or 'bars', and by which measure,
+    // `contrast`: 'difference' or 'ratio'
     showView: function(el, view) {
       views.set(el, view);
       el.dispatchEvent(new CustomEvent('filter', { detail: view }));
@@ -180,7 +181,8 @@ window.kiadas = (function() {
     // comparison it shows with its view's `display` (see showView()), as a
     // country_waterfall_chart() tells whether it shows a waterfall or bars, and
     // data.modes has, by those, the data that differ then; a
-    // country_contrast_chart() or a country_contrast_heatmap() also tells the measure
+    // country_contrast_chart() or a country_contrast_heatmap() (and a
+    // country_waterfall_chart() that shows the ratios too) also tells the measure
     // of the contrast it shows (see viewData()). A function that returns them, kept up to date with the view (by
     // onFilter(), so a hook calls this before it calls onFilter() itself, whose
     // functions then get it updated)
@@ -477,6 +479,48 @@ window.kiadas = (function() {
         if (!isFinite(v)) return null;
         return (end === 'min' ? v > 1 : v < 1) ? 1 : null;
       };
+    },
+    // The ticks of a log axis of ratios from `min` to `max` (as of a
+    // country_waterfall_chart() in charts.R): round ratios, as evenly spaced on the
+    // axis as round numbers can be, and nearly symmetric around 1, so that a ratio and
+    // its inverse are about as far from it. Three in each doubling, 1, 1.25 and 1.5
+    // times a power of 2, and their inverses (to two significant digits, as 0.8 and
+    // 0.67, but the powers of 2 themselves exactly), if at most `count` (by default 9)
+    // of those are needed, or else the powers of 2 alone: from the last of them at or
+    // below the smaller of `min` and 1 to the first at or above the larger of `max` and
+    // 1 (with one more on either side of 1, if those are both 1), as their `values`, of
+    // which the first and the last end the axis (`min` and `max`). Null if even the
+    // powers of 2 would be too many, for ECharts' own ticks
+    ratioTicks: function(min, max, count) {
+      var lo = Math.min(min, 1), hi = Math.max(max, 1);
+      if (!(lo > 0 && hi < Infinity)) return null;
+      // Up to the power of 2 beyond the first one at or beyond both ends
+      var top = Math.ceil(Math.log2(Math.max(hi, 1 / lo))) + 1;
+      var ladders = [[1, 1.25, 1.5], [1]];
+      for (var l = 0; l < ladders.length; l++) {
+        var values = [1];
+        for (var j = 0; j <= top; j++) {
+          ladders[l].forEach(function(m) {
+            var v = m * Math.pow(2, j);
+            if (v > 1) values.push(v, m === 1 ? 1 / v : Number((1 / v).toPrecision(2)));
+          });
+        }
+        values.sort(function(a, b) { return a - b; });
+        var first = -1, last = -1;
+        values.forEach(function(v, i) {
+          if (v <= lo) first = i;
+          if (v >= hi && last < 0) last = i;
+        });
+        if (first === last) {
+          first--;
+          last++;
+        }
+        var shown = values.slice(first, last + 1);
+        if (shown.length <= (count || 9)) {
+          return { min: shown[0], max: shown[shown.length - 1], values: shown };
+        }
+      }
+      return null;
     },
     // Marks off 1 on a chart of lines over the years that may show ratios, with the
     // series of the id 'one' after its lines (see one_line_series in charts.R), by

@@ -1,14 +1,18 @@
 # The pure functions of the page's own JavaScript, run in V8: those of js/kiadas.js,
 # with ECharts (the limits of the axes, and the colour scales of the heatmaps, whose
-# legends must match their colours), and those that make the data files of the
+# legends must match their colours), those that make the data files of the
 # download menu (kiadas.downloadFiles in js/download.js), whose files are read back
-# here independently of them. (tests/regression.R tests how the page works in a
-# browser, but only against an earlier version of it.) V8 may lack the Hungarian
-# locale, so the labels are only checked where that doesn't matter
+# here independently of them, and those of the waterfall chart, its columns
+# (kiadas.waterfallColumns in js/country.js) and how its radio buttons follow each
+# other (kiadas.waterfallFilters in js/filters.js, with stand-ins for them).
+# (tests/regression.R tests how the page works in a browser, but only against an
+# earlier version of it.) V8 may lack the Hungarian locale, so the labels are only
+# checked where that doesn't matter
 
 testthat::local_edition(3)
 
-# A V8 context with ECharts (from echarts4r), js/kiadas.js and js/download.js, in a
+# A V8 context with ECharts (from echarts4r), js/kiadas.js, js/download.js,
+# js/country.js and js/filters.js (which only define functions as they're read), in a
 # stand-in for the browser's window and document, and for its TextEncoder and Blob,
 # which V8 lacks: the bytes of a string in UTF-8, and a Blob's parts (strings, in
 # UTF-8, or bytes) joined as its `bytes`, with its `type`
@@ -37,6 +41,8 @@ js_context <- function() cached("js_context", {
             }")
   ctx$source(project_file("js", "kiadas.js"))
   ctx$source(project_file("js", "download.js"))
+  ctx$source(project_file("js", "country.js"))
+  ctx$source(project_file("js", "filters.js"))
   ctx
 })
 
@@ -115,6 +121,34 @@ test_that("reachOne() takes an end of the axis to 1 only if the values don't rea
   # Without values (as with every line switched off), ECharts' own
   expect_null(js("kiadas.reachOne('min')({min: Infinity, max: -Infinity})"))
   expect_null(js("kiadas.reachOne('max')({min: Infinity, max: -Infinity})"))
+})
+
+test_that("ratioTicks() puts round ratios on the log axis, three in each doubling if they fit", {
+  skip_if_not_installed("V8")
+  ticks <- \(min, max, count = NULL) js("kiadas.ratioTicks(%s, %s, %s)", min, max, count)
+  # As of Hungary and the EU11 in 2024, and the EU27, from the ticks at or beyond the
+  # ratios shown, where the axis ends
+  eu11 <- ticks(0.505, 1.835)
+  expect_equal(eu11$values, c(0.5, 0.67, 0.8, 1, 1.25, 1.5, 2))
+  expect_equal(c(eu11$min, eu11$max), c(0.5, 2))
+  eu27 <- ticks(0.463, 2.086)
+  expect_equal(eu27$values, c(0.4, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 2.5))
+  expect_equal(c(eu27$min, eu27$max), c(0.4, 2.5))
+  # Nearly symmetric around 1 on the log scale, and about as far apart
+  positions <- log2(eu27$values)
+  expect_lt(max(abs(positions + rev(positions))), 0.01)
+  expect_lt(max(diff(positions)) / min(diff(positions)), 1.7)
+  # Fewer of them where they're fewer than these: the powers of 2, then none (ECharts'
+  # own), and the count can be lowered
+  expect_equal(ticks(0.41, 23.9)$values, 2^(-2:5))
+  expect_null(ticks(0.001, 1000))
+  expect_equal(ticks(0.463, 2.086, 8)$values, 2^(-2:2))
+  # Always reaching 1, and beyond it, if all the ratios are 1
+  expect_equal(ticks(1.3, 2.7)$values, c(1, 1.25, 1.5, 2, 2.5, 3))
+  expect_equal(ticks(0.3, 0.9)$values, c(0.25, 0.33, 0.4, 0.5, 0.67, 0.8, 1))
+  expect_equal(ticks(1, 1)$values, c(0.8, 1, 1.25))
+  # A ratio on a tick is an end of the axis
+  expect_equal(ticks(0.5, 2)$values, eu11$values)
 })
 
 test_that("markOne() marks off 1 with the line of the series 'one', in place of the x axis line", {
@@ -431,6 +465,156 @@ test_that("comparison() compares by the method that `methodOf` gives, else by it
   expect_identical(compared("relative", buttons = "difference")$value, 0.16)
   expect_identical(compared("relative")$display, "relative")
   expect_equal(compared("relative")$value, 0.8 / 0.64)
+})
+
+# The columns of a waterfall chart (see kiadas.waterfallColumns()) of the main groups
+# `rows`, each a list of its `name` and the `values` of the two countries, the first
+# one's first (NA for none), by the measure `measure`, as bars or as a waterfall: a
+# list of their names, contrasts, starts and ends, whether each is the total, and the
+# values of the two countries (`from` and `to`), in the order of the columns, or NULL
+waterfall_columns <- function(rows, measure, bars) {
+  json <- jsonlite::toJSON(rows, auto_unbox = TRUE, digits = NA, na = "null")
+  js(paste0(
+    "(function(columns) {
+       function field(f) { return columns.map(f); }
+       return columns && {
+         name: field(function(c) { return c.name; }),
+         contrast: field(function(c) { return c.contrast; }),
+         start: field(function(c) { return c.start; }),
+         end: field(function(c) { return c.end; }),
+         total: field(function(c) { return !!c.total; }),
+         from: field(function(c) { return c.values[0]; }),
+         to: field(function(c) { return c.values[1]; })
+       };
+     })(kiadas.waterfallColumns(", json, ", %s, %s))"), measure, bars)
+}
+
+test_that("waterfallColumns() sorts the differences or the ratios, and starts them from 0 or 1", {
+  skip_if_not_installed("V8")
+  # Two of the same difference and ratio (d and e, in that order), and two whose
+  # difference has an error of floating-point arithmetic (c and f, as 16 - 15.6649
+  # isn't 0.3351)
+  rows <- list(list(name = "a", values = c(2, 3)), list(name = "b", values = c(4, 1)),
+               list(name = "c", values = c(1.1, 1.2)), list(name = "d", values = c(3, 3)),
+               list(name = "e", values = c(2.5, 2.5)), list(name = "f", values = c(16, 15.6649)))
+  from <- vapply(rows, \(r) r$values[1], 0)
+  to <- vapply(rows, \(r) r$values[2], 0)
+  # The wholes, the sums to 5 significant digits
+  wholes <- signif(c(sum(from), sum(to)), 5)
+  # In decreasing order, the equal ones in their order, then the total, with the
+  # values of each country (the total's are the wholes)
+  differences <- waterfall_columns(rows, "difference", TRUE)
+  expect_identical(differences$name, c("a", "c", "d", "e", "f", "b", "Összesen"))
+  expect_identical(differences$total, c(rep(FALSE, 6), TRUE))
+  order <- match(differences$name[1:6], vapply(rows, `[[`, "", "name"))
+  expect_equal(differences$from, c(from[order], wholes[1]), tolerance = 1e-14)
+  expect_equal(differences$to, c(to[order], wholes[2]), tolerance = 1e-14)
+  # Exactly the differences of the decimals, as the data files then have them
+  expect_identical(differences$contrast, c(1, 0.1, 0, 0, -0.3351, -3, -2.235))
+  # As bars, each from 0 (V8 gives whole numbers as integers)
+  expect_identical(as.numeric(differences$start), rep(0, 7))
+  expect_identical(differences$end, differences$contrast)
+  # In a waterfall, each step from where the one before ended, the last one ending at
+  # the difference of the wholes, from which the total starts at 0
+  waterfall <- waterfall_columns(rows, "difference", FALSE)
+  expect_identical(waterfall$name, differences$name)
+  steps <- cumsum(differences$contrast[1:6])
+  expect_equal(waterfall$start, c(0, steps[1:5], 0))
+  expect_equal(waterfall$end, c(steps[1:5], -2.235, -2.235))
+  # The ratios from 1, in decreasing order, the total that of the wholes; to 12
+  # significant digits, the same as bars or not
+  ratios <- waterfall_columns(rows, "ratio", TRUE)
+  expect_identical(ratios, waterfall_columns(rows, "ratio", FALSE))
+  expect_identical(ratios$name, c("a", "c", "d", "e", "f", "b", "Összesen"))
+  expected <- c(to[order] / from[order], wholes[2] / wholes[1])
+  expect_equal(ratios$contrast, expected, tolerance = 1e-11)
+  expect_identical(ratios$contrast, as.numeric(sprintf("%.12g", ratios$contrast)))
+  expect_identical(as.numeric(ratios$start), rep(1, 7))
+  expect_identical(ratios$end, ratios$contrast)
+})
+
+test_that("waterfallColumns() makes no columns without every value, or for ratios, positive ones", {
+  skip_if_not_installed("V8")
+  rows <- \(value) list(list(name = "a", values = c(2, 3)), list(name = "b", values = c(value, 1)))
+  for (measure in c("difference", "ratio")) {
+    expect_null(waterfall_columns(rows(NA), measure, TRUE), label = measure)
+  }
+  # The ratios of a value that isn't positive, or to one, aren't on a log axis
+  expect_null(waterfall_columns(rows(0), "ratio", TRUE))
+  expect_null(waterfall_columns(rows(-0.5), "ratio", TRUE))
+  expect_null(waterfall_columns(list(list(name = "a", values = c(2, -1))), "ratio", TRUE))
+  expect_identical(waterfall_columns(rows(-0.5), "difference", TRUE)$contrast, c(1.5, 1, 2.5))
+  # Shares of the whole spending add up to 100 for both countries, to 5 significant
+  # digits, however their decimals do, so the two differ by 0, and their ratio is 1
+  shares <- list(list(name = "a", values = c(60.1234, 49.9999)),
+                 list(name = "b", values = c(39.8765, 50.0002)))
+  last <- \(columns) columns$contrast[length(columns$contrast)]
+  expect_identical(last(waterfall_columns(shares, "difference", FALSE)), 0)
+  expect_identical(last(waterfall_columns(shares, "ratio", TRUE)), 1)
+})
+
+test_that("waterfallFilters() hides the display while the ratios are chosen, keeping the one chosen", {
+  skip_if_not_installed("V8")
+  # Whether the buttons of the display are hidden, and which of them is checked (and
+  # disabled, as none should be), at first and after each of `steps`, with stand-ins for
+  # the radio buttons of the measure, at first at `contrast`, and of the display (in a
+  # div of their own), at first at `display`, which waterfallFilters() finds by their
+  # ids: each step the group ('contrast' or 'display') and the value whose button the
+  # reader checks, which raises the group's change event
+  states <- \(contrast, display, steps) js(
+    "(function(contrast, display, steps) {
+       function group(values, checked) {
+         var listeners = [];
+         var inputs = values.map(function(value) {
+           return { value: value, checked: value === checked, disabled: false };
+         });
+         return {
+           inputs: inputs, parentElement: { hidden: false },
+           querySelector: function() {
+             return inputs.find(function(input) { return input.checked; }) || null;
+           },
+           querySelectorAll: function() { return inputs; },
+           addEventListener: function(type, f) { listeners.push(f); },
+           check: function(value) {
+             inputs.forEach(function(input) { input.checked = input.value === value; });
+             listeners.forEach(function(f) { f(); });
+           }
+         };
+       }
+       var groups = { contrast: group(['ratio', 'difference'], contrast),
+                      display: group(['bars', 'waterfall'], display) };
+       function state() {
+         return (groups.display.parentElement.hidden ? 'hidden: ' : '') +
+           groups.display.inputs.map(function(input) {
+             return (input.disabled ? '(' + input.value + ')' : input.value) +
+               (input.checked ? '*' : '');
+           }).join(' ');
+       }
+       document.getElementById = function(id) { return groups[id] || null; };
+       try {
+         kiadas.waterfallFilters({ contrastId: 'contrast', displayId: 'display' });
+         var states = [state()];
+         steps.forEach(function(step) {
+           groups[step[0]].check(step[1]);
+           states.push(state());
+         });
+         return states;
+       } finally {
+         delete document.getElementById;
+       }
+     })(%s, %s, %s)", contrast, display, I(steps))
+  # The waterfall chosen is checked again when the differences are chosen again, and
+  # so are the bars, once chosen instead
+  expect_identical(
+    states("difference", "waterfall",
+           list(c("contrast", "ratio"), c("contrast", "difference"), c("display", "bars"),
+                c("contrast", "ratio"), c("contrast", "difference"))),
+    c("bars waterfall*", "hidden: bars* waterfall", "bars waterfall*", "bars* waterfall",
+      "hidden: bars* waterfall", "bars* waterfall")
+  )
+  # At once, as the page is read (as the browser may have restored the ratios)
+  expect_identical(states("ratio", "waterfall", list(c("contrast", "difference"))),
+                   c("hidden: bars* waterfall", "bars waterfall*"))
 })
 
 # The data files of the download menu (kiadas.downloadFiles in js/download.js)

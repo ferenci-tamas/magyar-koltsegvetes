@@ -6,7 +6,8 @@
 // function of charts.R that it's named after (add_country_bars() and so on), which
 // describes what it does: htmlwidgets calls it with the chart's element `el`, its
 // data `x`, and the hook's `data`. countryLines and countryHeatmap share what they
-// have in common (countryYears)
+// have in common (countryYears), and countryWaterfall has its columns computed by a
+// function of its own (waterfallColumns)
 
 // The render hook of add_country_bars()
 kiadas.countryBars = function(el, x, data) {
@@ -431,6 +432,63 @@ kiadas.countryStacks = function(el, x, data) {
   });
 };
 
+// The columns of a country_waterfall_chart() in charts.R (see add_country_waterfall()
+// there) in a year, of its main groups `rows`, each with its `name` and the `values`
+// of the two countries, the second one's contrasted with the first one's by the
+// measure `measure`: by their difference ('difference'), as a waterfall or, with
+// `bars`, as bars, or by their ratio ('ratio'), as bars on a log axis. Each column has
+// its `name`, the `values` of the two countries, their difference or ratio
+// (`contrast`), and where it starts and ends (`start` and `end`). The main groups come
+// in decreasing order of their contrasts (the equal ones in their order in `rows`, as
+// sort() keeps the order of equal elements): the differences of a waterfall each from
+// where the one before it ended, the first from 0, the bars of the differences each
+// from 0, and those of the ratios from 1, where the two are on a par. The last column
+// (with `total`) is that of their whole spending, the sums of their main groups, from
+// 0 (or 1). Null unless every value is there and, for the ratios, positive, as a log
+// axis can't show the others
+kiadas.waterfallColumns = function(rows, measure, bars) {
+  var ratios = measure === 'ratio';
+  var complete = rows.every(function(row) {
+    return row.values.every(function(v) { return v != null && (!ratios || v > 0); });
+  });
+  if (!complete) return null;
+  // The second of `values` contrasted with the first, without the error of
+  // floating-point arithmetic, which the data files would show where it doesn't cancel
+  // out (as in the difference of two sums close to 100), and which would sort equal
+  // contrasts by chance, as the values have far fewer digits (see country_data() in
+  // charts.R): the difference to 10 decimals, the ratio to 12 significant digits
+  function contrasted(values) {
+    return ratios ? Number((values[1] / values[0]).toPrecision(12)) :
+      Number((values[1] - values[0]).toFixed(10));
+  }
+  var columns = rows.map(function(row) {
+    return { name: row.name, values: row.values, contrast: contrasted(row.values) };
+  });
+  columns.sort(function(a, b) { return b.contrast - a.contrast; });
+  var level = 0;
+  columns.forEach(function(c) {
+    c.start = ratios ? 1 : bars ? 0 : level;
+    c.end = ratios ? c.contrast : c.start + c.contrast;
+    level += c.contrast;
+  });
+  // The whole spending of each country, the sum of its main groups, to 5 significant
+  // digits, as that's how exact a sum of 10 values to 6 is (see country_data() in
+  // charts.R): so relative to the total spending, it's 100, and the two differ by 0
+  // (and their ratio is 1), not by the errors of rounding
+  var wholes = [0, 1].map(function(j) {
+    var sum = rows.reduce(function(sum, row) { return sum + row.values[j]; }, 0);
+    return Number(sum.toPrecision(5));
+  });
+  var whole = contrasted(wholes);
+  // In a waterfall, the steps end there, rather than as far from it as the errors of
+  // rounding add up to (which would extend the axis below 0 for a hair, relative to
+  // the total spending)
+  if (!ratios && !bars && columns.length) columns[columns.length - 1].end = whole;
+  columns.push({ name: 'Összesen', total: true, values: wholes, contrast: whole,
+                 start: ratios ? 1 : 0, end: whole });
+  return columns;
+};
+
 // The render hook of add_country_waterfall()
 kiadas.countryWaterfall = function(el, x, data) {
   var chart = echarts.getInstanceByDom(el);
@@ -439,16 +497,29 @@ kiadas.countryWaterfall = function(el, x, data) {
   // (see country_waterfall_filters() in charts.R), whose value is read the same way
   var to = document.getElementById(data.toId);
   var choice = data.columnId && document.getElementById(data.columnId);
+  // The radio buttons of the measure, if the chart shows the ratios too: 'difference'
+  // or 'ratio'
+  var contrast = data.contrastId && document.getElementById(data.contrastId);
   // The radio buttons of the display: 'waterfall' or 'bars'
   var display = document.getElementById(data.displayId);
   var slider = document.getElementById(data.yearId);
   var option = chart.getOption();
+  // The options of the y axis as charts.R gives them, of a value axis. The axis of the
+  // ratios is a log axis with the same options, given in full, as ECharts makes an
+  // axis of another type anew, from the options it's then given alone
+  var axis = option.yAxis[0];
   // The chosen year, the years offered, the names of the two countries drawn, what
-  // each column drawn shows (see draw()), and whether the columns have been drawn
-  // at first (after which a new year means that the controls changed it)
-  var year = data.year, offered = [], names = [], drawn = [], ready = false;
+  // each column drawn shows and by which measure (see draw()), and whether the
+  // columns have been drawn at first (after which a new year means that the controls
+  // changed it)
+  var year = data.year, offered = [], names = [], drawn = [], measured = 'difference';
+  var ready = false;
 
   function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
+  function measure() { return contrast ? kiadas.checked(contrast) : 'difference'; }
+  // The data as they are for the chosen measure, with the names of its axis (see
+  // kiadas.viewData())
+  function current() { return kiadas.viewData(data, { contrast: measure() }); }
   // The values of each main group in the chosen column, by year
   function values() {
     var all = kiadas.json(data.valuesId);
@@ -461,14 +532,18 @@ kiadas.countryWaterfall = function(el, x, data) {
     });
   }
 
-  // A function that formats a value (with `key` 'value') or a difference of two
-  // ('difference', with its sign), with at most data.digits decimals (see
-  // kiadas.numberFormat()), followed by its unit
+  // A function that formats a value (with `key` 'value'), a difference of two
+  // ('difference', with its sign) or their ratio ('ratio'), with at most the decimals
+  // of data.digits for it (see kiadas.numberFormat()), followed by its unit
   function formatter(key) {
-    var format = kiadas.numberFormat(data.digits, key === 'difference');
+    var format = kiadas.numberFormat(data.digits[key], key === 'difference');
     return function(v) { return format.format(v) + data.suffixes[key]; };
   }
-  var value = formatter('value'), difference = formatter('difference');
+  var formats = { value: formatter('value'), difference: formatter('difference'),
+                  ratio: formatter('ratio') };
+  // What the two values contrasted by each measure are called, in the tooltip, in
+  // the description for screen readers and in the header of the data files
+  var contrastNames = { difference: 'Eltérés', ratio: 'Hányados' };
 
   // The labels of the columns (see add_country_waterfall()): a name broken into
   // lines up to 150px long, in the font of the labels, at most `count` of them, the
@@ -510,95 +585,70 @@ kiadas.countryWaterfall = function(el, x, data) {
   function header(name, key) {
     return name + (data.units[key] ? ' [' + data.units[key] + ']' : '');
   }
-  // A difference of values for the data files, without the error of floating-point
-  // arithmetic, which the files would show where it doesn't cancel out (as in the
-  // difference of two sums close to 100), as the values have far fewer decimals
-  // (see country_data() in charts.R)
-  function exact(v) { return Number(v.toFixed(10)); }
 
-  // Draws the columns of the two chosen countries in the chosen year (see
-  // add_country_waterfall()), as the chosen display has them, or none if a value is
-  // missing, and tells the other parts of the chart what they show (see
-  // kiadas.showView()): the rows of its data files, the header first (`table`), the
-  // description of its values for screen readers (`described`), and the display
-  // (`display`), whose kind of chart the description names. Each column drawn has
-  // its `name`, the `values` of the two countries, their difference (`change`, the
-  // second one less the first one), and where it starts and ends (`start` and
-  // `end`); the last one is that of their whole spending (with `total`)
+  // Draws the columns of the two chosen countries in the chosen year, by the chosen
+  // measure (see kiadas.waterfallColumns()), as the chosen display has them (the
+  // ratios always as bars: see country_waterfall_filters() in charts.R), or none if a
+  // value is missing (or for the ratios, isn't positive), and tells the other parts
+  // of the chart what they show (see kiadas.showView()): the rows of its data files,
+  // the header first (`table`), the description of its values for screen readers
+  // (`described`), the display (`display`), whose kind of chart the description
+  // names, and the measure (`contrast`)
   function draw() {
-    var chosen = kiadas.checked(display), bars = chosen === 'bars';
+    measured = measure();
+    var ratios = measured === 'ratio';
+    var chosen = ratios ? 'bars' : kiadas.checked(display), bars = chosen === 'bars';
     var byPart = values(), at = positions();
     names = [from.value, to.value];
     var rows = data.parts.map(function(label, k) {
       var byYear = byPart[k][year] || [];
       return { name: data.names[k], values: at.map(function(i) { return byYear[i]; }) };
     });
-    var complete = rows.every(function(row) {
-      return row.values.every(function(v) { return v != null; });
-    });
+    drawn = kiadas.waterfallColumns(rows, measured, bars) || [];
+    var name = contrastNames[measured];
     // The second country (as Magyarország) first, as in the tooltip
     var table = [['Kategória', header(names[1], 'value'), header(names[0], 'value'),
-                  header('Eltérés', 'difference')]];
+                  header(name, measured)]];
     var described = [];
-    drawn = [];
-    if (complete) {
-      // The steps, in decreasing order: from the largest step up to the largest
-      // step down. Sorted by the differences as the data files have them (see
-      // exact()), so that the equal ones stay in the order of the codes of their main
-      // groups, as `rows` has them (sort() keeps the order of equal elements), rather
-      // than in that of the errors of floating-point arithmetic
-      rows.forEach(function(row) {
-        drawn.push({ name: row.name, values: row.values,
-                     change: row.values[1] - row.values[0] });
-      });
-      drawn.sort(function(a, b) { return exact(b.change) - exact(a.change); });
-      // In a waterfall, each from where the one before it ended, the first from 0;
-      // as bars, each from 0
-      var level = 0;
-      drawn.forEach(function(c) {
-        c.start = bars ? 0 : level;
-        c.end = c.start + c.change;
-        level += c.change;
-      });
-      // The whole spending of each country, the sum of its main groups, to 5
-      // significant digits, as that's how exact a sum of 10 values to 6 is (see
-      // country_data() in charts.R): so relative to the total spending, it's 100,
-      // and the two differ by 0, not by the errors of rounding
-      var wholes = [0, 1].map(function(j) {
-        var sum = rows.reduce(function(sum, row) { return sum + row.values[j]; }, 0);
-        return Number(sum.toPrecision(5));
-      });
-      var net = exact(wholes[1] - wholes[0]);
-      // In a waterfall, the steps end there, rather than as far from it as the errors
-      // of rounding add up to (which would extend the axis below 0 for a hair,
-      // relative to the total spending)
-      if (!bars) drawn[drawn.length - 1].end = net;
-      drawn.push({ name: 'Összesen', total: true, values: wholes, change: net, start: 0,
-                   end: net });
-      drawn.forEach(function(c) {
-        table.push([c.name, c.values[1], c.values[0], exact(c.change)]);
-        described.push(c.name + ': ' + names[1] + ' ' + value(c.values[1]) + ', ' +
-                       names[0] + ' ' + value(c.values[0]) + ', eltérés ' +
-                       difference(c.change));
-      });
-    }
+    drawn.forEach(function(c) {
+      table.push([c.name, c.values[1], c.values[0], c.contrast]);
+      described.push(c.name + ': ' + names[1] + ' ' + formats.value(c.values[1]) + ', ' +
+                     names[0] + ' ' + formats.value(c.values[0]) + ', ' +
+                     name.toLowerCase() + ' ' + formats[measured](c.contrast));
+    });
+    // The ratios on a log axis of base 2, so that a ratio and its inverse are as far
+    // from 1, with round ratios as its ticks, which its labels and the lines across
+    // the plot follow, and at which it ends (or else ECharts' own: see
+    // kiadas.ratioTicks())
+    var ends = drawn.map(function(c) { return c.end; });
+    var ticks = ratios && drawn.length ?
+      kiadas.ratioTicks(Math.min.apply(null, ends), Math.max.apply(null, ends)) : null;
+    var custom = ticks ? ticks.values : null;
     chart.setOption({
       xAxis: { data: drawn.map(function(c) { return c.name; }), axisLabel: labels() },
-      yAxis: { name: data.axisNames[column()] },
+      yAxis: Object.assign({}, axis, ratios ? {
+        type: 'log', logBase: 2,
+        min: ticks ? ticks.min : null, max: ticks ? ticks.max : null,
+        axisLabel: Object.assign({}, axis.axisLabel, { customValues: custom }),
+        axisTick: Object.assign({}, axis.axisTick, { customValues: custom })
+      } : {}, { name: current().axisNames[column()] }),
       // In the order of the series (see country_waterfall_chart()): the line
       // through the ends of the columns (none between bars), their bases, and the
-      // columns
+      // columns, with the line across the plot where they start from (see
+      // kiadas.waterfallColumns())
       series: [
         { data: bars ? [] : drawn.map(function(c) { return c.end; }) },
         { data: drawn.map(function(c) { return c.start; }) },
         {
           data: drawn.map(function(c) {
             return { value: c.end - c.start, itemStyle: { color: color(c) } };
-          })
+          }),
+          markLine: { data: [{ yAxis: ratios ? 1 : 0 }] }
         }
       ]
     });
-    kiadas.showView(el, { table: table, described: described, display: chosen });
+    kiadas.showView(el, { table: table, described: described, display: chosen,
+                          contrast: measured });
   }
 
   // After hiding the tooltip (see kiadas.hideTip())
@@ -609,14 +659,17 @@ kiadas.countryWaterfall = function(el, x, data) {
   });
 
   // Offers the years with a value for every main group for both chosen countries
-  // in the chosen column (or, if there are none, the chosen year alone), at the
-  // chosen year or, if it isn't among them, at the nearest one. (As the keys of an
-  // object, the years come in ascending order)
+  // in the chosen column, a positive one for the ratios (or, if there are none, the
+  // chosen year alone), at the chosen year or, if it isn't among them, at the nearest
+  // one. (As the keys of an object, the years come in ascending order)
   function offer() {
-    var byPart = values(), at = positions();
+    var byPart = values(), at = positions(), ratios = measure() === 'ratio';
     offered = Object.keys(byPart[0]).filter(function(y) {
       return byPart.every(function(byYear) {
-        return byYear[y] && at.every(function(i) { return byYear[y][i] != null; });
+        return byYear[y] && at.every(function(i) {
+          var v = byYear[y][i];
+          return v != null && (!ratios || v > 0);
+        });
       });
     });
     if (!offered.length) offered = [year];
@@ -626,6 +679,8 @@ kiadas.countryWaterfall = function(el, x, data) {
   from.addEventListener('change', offer);
   to.addEventListener('change', offer);
   if (choice) choice.addEventListener('change', offer);
+  // As the ratios may not have all the years of the differences
+  if (contrast) contrast.addEventListener('change', offer);
   // The display doesn't change the years offered. After hiding the tooltip (see
   // kiadas.hideTip())
   display.addEventListener('change', function() {
@@ -650,9 +705,9 @@ kiadas.countryWaterfall = function(el, x, data) {
         if (!c) return '';
         return [
           p.marker + ' ' + c.name + ', ' + year,
-          names[1] + ': ' + bold(value(c.values[1])),
-          names[0] + ': ' + bold(value(c.values[0])),
-          'Eltérés: ' + bold(difference(c.change))
+          names[1] + ': ' + bold(formats.value(c.values[1])),
+          names[0] + ': ' + bold(formats.value(c.values[0])),
+          contrastNames[measured] + ': ' + bold(formats[measured](c.contrast))
         ].join('<br>');
       }
     }

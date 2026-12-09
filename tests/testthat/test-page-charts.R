@@ -27,8 +27,9 @@ column_meanings <- list(
 
 # What the axis names must say of what the chart shows: the values themselves
 # ("value"), a comparison (by its key, see chart_comparisons() in charts.R), or in a
-# waterfall chart, the differences between two countries. A pattern the name must
-# match (`must`), and one it mustn't (`not`)
+# waterfall chart of the differences alone, the differences between two countries (a
+# waterfall chart that shows their ratios too names its axes as a contrast chart
+# does). A pattern the name must match (`must`), and one it mustn't (`not`)
 mode_meanings <- list(
   value = list(must = NULL, not = "bázisév|előző év|többszörös|eltérés"),
   relative = list(must = "bázisévi érték többszörösében", not = "előző év|eltérés"),
@@ -69,10 +70,11 @@ chart_arg <- function(chart, name) {
 # render hooks (with the comparison they're for, if any), or for a chart of a single
 # column without them, the name of its y axis. A row for each, with the chart's id,
 # the function that made it, its unit, the comparison ("value" for the values
-# themselves, "waterfall" in a waterfall chart), the column and the name; and in a
-# contrast chart, the measure of the contrast (`contrast`, NA in the other charts),
-# and the name of the reference country (`reference`). (A contrast chart's hooks also
-# have the names of the measure it shows at first by themselves)
+# themselves, "waterfall" in a waterfall chart of the differences alone), the column
+# and the name; and in a contrast chart, the measure of the contrast (`contrast`, NA in
+# the other charts), and the name of the reference country (`reference`), as in a
+# waterfall chart that shows the ratios too, whose reference is the country `to`. (The
+# hooks of these also have the names of the measure they show at first by themselves)
 axis_names <- function() cached("axis_names", {
   rbindlist(lapply(page()$charts, \(chart) {
     widget <- chart$widgets[[1]]
@@ -90,12 +92,16 @@ axis_names <- function() cached("axis_names", {
                          label = widget$x$opts$yAxis[[1]]$name)
     }
     if (!nrow(rows)) return(NULL)
-    if (chart$fun == "country_waterfall_chart") rows[mode == "value", mode := "waterfall"]
+    contrasted <- chart$fun %in% contrast_funs || any(!is.na(rows$contrast))
+    if (chart$fun == "country_waterfall_chart" && !contrasted) {
+      rows[mode == "value", mode := "waterfall"]
+    }
     reference <- NA_character_
-    if (chart$fun %in% contrast_funs) {
+    if (contrasted) {
       rows[is.na(contrast), contrast := chart_arg(chart, "contrast")[[1]]]
       env <- page()$env
-      reference <- unname(c(env$country_names, env$group_names)[[chart_arg(chart, "reference")]])
+      country <- chart_arg(chart, if (chart$fun %in% contrast_funs) "reference" else "to")
+      reference <- unname(c(env$country_names, env$group_names)[[country]])
     }
     unique(rows)[, `:=`(chart = names(chart$widgets), fun = chart$fun, unit = chart$args$unit,
                         reference = reference)]
@@ -146,8 +152,10 @@ test_that("the calls give a name of the axis for each column, and a label for ea
     # (download_axis_name only says whether the data files start with the axis name)
     for (arg in setdiff(grep("axis_name$", names(chart$args), value = TRUE), "download_axis_name")) {
       names <- chart$args[[arg]]
-      # A contrast chart has the names for each measure of the contrast
-      if (chart$fun %in% contrast_funs) {
+      # A contrast chart has the names for each measure of the contrast, as a waterfall
+      # chart that shows the ratios too has those of its axis
+      if (chart$fun %in% contrast_funs ||
+          (chart$fun == "country_waterfall_chart" && is.list(names))) {
         expect_true(is.list(names) && setequal(names(names), names(contrast_meanings)),
                     label = sprintf("the measures of %s at line %d", arg, chart$line))
       } else names <- list(names)
@@ -393,6 +401,65 @@ test_that("the waterfall chart compares the country `to`, which is fixed unless 
       expect_identical(xml2::xml_attr(target, "value"), name, label = label)
       expect_false(name %in% offered, label = label)
     }
+  }
+})
+
+test_that("the waterfall chart shows the ratios too, by the buttons of the measure, as bars only", {
+  env <- page()$env
+  charts <- Filter(\(chart) {
+    chart$fun == "country_waterfall_chart" && is.list(chart$args$axis_name)
+  }, page()$charts)
+  expect_gt(length(charts), 0)
+  for (chart in charts) {
+    widget <- chart$widgets[[1]]
+    prefix <- sub("_chart$", "", names(chart$widgets))
+    label <- paste("the measures of", names(chart$widgets))
+    data <- hook_data(widget, "kiadas.countryWaterfall")[[1]]
+    # By its radio buttons, at first at `contrast`, which the data files are also named
+    # after
+    id <- paste0(prefix, "_contrast_choice")
+    expect_identical(data$contrastId, id, label = label)
+    buttons <- page_radios()[group == id]
+    expect_setequal(buttons$value, names(contrast_meanings))
+    first <- chart_arg(chart, "contrast")[[1]]
+    expect_identical(buttons[checked == TRUE, value], first, label = label)
+    expect_true(id %in% unlist(hook_data(widget, "kiadas.downloadMenu")[[1]]$choiceId),
+                label = label)
+    # The names of the axis of each measure by column, and those of the measure at first
+    # by themselves, which the y axis starts with
+    columns <- unname(chart$args$var)
+    for (k in names(contrast_meanings)) {
+      expect_identical(data$contrasts[[k]]$axisNames,
+                       as.list(setNames(chart$args$axis_name[[k]], columns)),
+                       label = paste(label, k))
+    }
+    expect_identical(data$axisNames, data$contrasts[[first]]$axisNames, label = label)
+    expect_identical(widget$x$opts$yAxis[[1]]$name, data$axisNames[[columns[[1]]]],
+                     label = label)
+    # The ratios without a unit, with two decimals, as those of the contrast charts, and
+    # the differences in the unit of the differences of the values, with one
+    unit <- chart$args$unit
+    expect_identical(data$units[c("difference", "ratio")],
+                     list(difference = env$difference_unit(unit), ratio = ""), label = label)
+    expect_identical(data$digits[c("difference", "ratio")],
+                     list(difference = 1L, ratio = 2L), label = label)
+    # The buttons of the display follow those of the measure as the page is read (see
+    # kiadas.waterfallFilters() in js/filters.js), hidden while the ratios are chosen, so
+    # at first, if they're chosen at first
+    scripts <- trimws(xml2::xml_text(xml2::xml_find_all(page_document(), "//script")))
+    expect_true(sprintf('kiadas.waterfallFilters({contrastId: "%s", displayId: "%s"});',
+                        id, data$displayId) %in% scripts, label = label)
+    cell <- xml2::xml_parent(xml2::xml_find_first(
+      page_document(), sprintf("//fieldset[@id='%s']", data$displayId)
+    ))
+    expect_identical(!is.na(xml2::xml_attr(cell, "hidden")), first == "ratio", label = label)
+    # As the ratios are always shown as bars, the description names those, on a log
+    # axis, while it shows them
+    description <- hook_data(widget, "kiadas.chartDescription")[[1]]
+    expect_named(description$contrasts, "ratio")
+    expect_named(description$contrasts$ratio$modes, "bars")
+    expect_match(description$contrasts$ratio$modes$bars$type,
+                 "^Oszlopdiagram logaritmikus tengellyel", label = label)
   }
 })
 

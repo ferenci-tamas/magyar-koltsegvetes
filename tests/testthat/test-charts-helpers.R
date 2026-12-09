@@ -195,6 +195,27 @@ test_that("country_waterfall_chart() refuses to compare a country with itself", 
                "must be different")
 })
 
+test_that("country_waterfall_chart() needs the names of the axis of both measures to show the ratios", {
+  h <- helpers()
+  expect_error(h$country_waterfall_chart("prop", list(ratio = "r"), "%"), "`axis_name` must be")
+  expect_error(h$country_waterfall_chart("prop", list("r", "d"), "%"), "`axis_name` must be")
+  expect_error(h$country_waterfall_chart("prop", "d", "%", contrast = "ratio"),
+               "names their axis")
+})
+
+test_that("country_waterfall_chart() hides the buttons of the display if it shows the ratios at first", {
+  h <- helpers()
+  # The div around them, in the chart's HTML
+  cell <- \(contrast) {
+    chart <- h$country_waterfall_chart("propgdp", list(ratio = "r", difference = "d"), "%",
+                                       contrast = contrast, id = "t")
+    html <- xml2::read_html(as.character(htmltools::renderTags(chart)$html))
+    xml2::xml_parent(xml2::xml_find_first(html, "//fieldset[@id='t_display_choice']"))
+  }
+  expect_false(is.na(xml2::xml_attr(cell("ratio"), "hidden")))
+  expect_true(is.na(xml2::xml_attr(cell("difference"), "hidden")))
+})
+
 test_that("country_order() puts the chosen ones first, then the others in Hungarian order", {
   h <- helpers()
   countries <- unname(c(h$country_names, h$group_names))
