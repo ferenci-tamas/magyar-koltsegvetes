@@ -472,9 +472,10 @@ window.kiadas = (function() {
       var range = value.max - Math.min(value.min, 0);
       return value.max > 100 && value.max - 100 < 0.005 * range ? 100 : null;
     },
-    // The start of the y axis of stacked parts (see add_part_lines() in charts.R): 0
-    // if the bottom is below it by less than 0.5% of the axis (from negative parts
-    // too small to see), else ECharts' own (null)
+    // The start of the y axis of stacked parts (see add_part_lines() in charts.R), or
+    // of the bars of a country_grouped_chart(): 0 if the bottom is below it by less
+    // than 0.5% of the axis (from negative values too small to see), else ECharts'
+    // own (null)
     stackMin: function(value) {
       return value.min < 0 && -value.min < 0.005 * (value.max - value.min) ? 0 : null;
     },

@@ -1,8 +1,8 @@
 # The functions that draw the charts of kiadas.qmd (category_chart(),
 # year_waterfall_chart(), plan_actual_chart(), plan_actual_heatmap(),
 # country_lines_chart(), country_contrast_chart(), country_heatmap(),
-# country_contrast_heatmap(), country_chart(), country_stack_chart() and
-# country_waterfall_chart()), and their helpers. They use
+# country_contrast_heatmap(), country_chart(), country_stack_chart(),
+# country_grouped_chart() and country_waterfall_chart()), and their helpers. They use
 # data.table, echarts4r, RawData, HURawData and CategoryPaths, and CountryTable and
 # country_groups (see countries.R), so kiadas.qmd sources this after attaching the
 # packages and defining the data (category_names, plan_actual_labels and
@@ -1412,8 +1412,8 @@ add_part_lines <- function(chart, stack = FALSE, unit = "", shown = NULL, modes 
 }
 
 # The colours of the parts in a chart of parts (see add_part_legend()) or in a
-# country_stack_chart(), and of the lines of a country_lines_chart(): ECharts'
-# default palette has 9 colours, so this
+# country_stack_chart(), and of the lines of a country_lines_chart() and the bars of
+# a country_grouped_chart(): ECharts' default palette has 9 colours, so this
 # adds 7 for the 16 Hungarian main groups, each picked (among colours of moderate
 # lightness and chroma) to differ as much as possible from all the colours before it,
 # by CIEDE2000
@@ -2144,10 +2144,11 @@ country_values_dependency <- function(id, values) {
 # subgroup is chosen (see below); and unless `years` is NULL (as in a
 # country_lines_chart() or a country_heatmap()), the slider of the year, at first at
 # `year` among `years`, which the chart takes over once it's drawn (see
-# add_country_bars()). With `parts = TRUE`, as in a country_stack_chart(), there's
-# no subgroup dropdown: the main group dropdown offers "Összesen" first, for the
-# whole made up of the main groups, and the radio buttons only offer the columns
-# relative to the main group while a main group is chosen. With a `contrast`, as in a
+# add_country_bars()). With `parts = TRUE`, as in a country_stack_chart() or a
+# country_grouped_chart(), there's no subgroup dropdown: the main group dropdown
+# offers "Összesen" first, for the whole made up of the main groups, and the radio
+# buttons only offer the columns relative to the main group while a main group is
+# chosen. With a `contrast`, as in a
 # country_contrast_chart() or a country_contrast_heatmap(), the radio buttons of the
 # columns are followed by those of the measure of the contrast, labelled
 # `contrast_label`: the ratios ("ratio",
@@ -2298,11 +2299,12 @@ add_country_bars <- function(chart, ids, data, columns, axis_name, year, highlig
     ))
 }
 
-# The end of the y axis of a country_chart() or a country_lines_chart() of values in
-# `unit`: unless it's "%", NULL, for ECharts' own end. Their percentages are shares
-# of a whole (see add_country_heatmap()), so with "%", the axis ends at 100 at most
-# while no value shown (no bar, or no value of the lines switched on in the legend)
-# is above it. ECharts rounds the end of the axis up to a multiple of its step,
+# The end of the y axis of a country_chart(), a country_lines_chart() or a
+# country_grouped_chart() of values in `unit`: unless it's "%", NULL, for ECharts'
+# own end. Their percentages are shares of a whole (see add_country_heatmap()), so
+# with "%", the axis ends at 100 at most while no value shown (no bar, or no value of
+# the lines switched on in the legend) is above it. ECharts rounds the end of the
+# axis up to a multiple of its step,
 # which takes it beyond 100 when large negative values widen its range (as to 120,
 # with a step of 30), and then it ends at 100 instead. A value above 100 (a part
 # larger than its whole, as when the other parts are negative) is left to ECharts,
@@ -3038,55 +3040,14 @@ add_country_heatmap <- function(chart, s, sizes) {
 # chart has no title if `title` is NULL, else `title` followed by the name of the
 # main group (unless it's "Összesen") and the year. As in category_chart(), each call
 # has its own element ids (made from `id`), and the chart is only drawn once it comes
-# near the viewport, then starting from the current choices of its controls. The
-# helpers of country_chart() and of category_chart() make its parts
+# near the viewport, then starting from the current choices of its controls. What it
+# shares with a country_grouped_chart() (country_parts_setup()), add_country_stacks(),
+# and the helpers of country_chart() and of category_chart() make its parts
 country_stack_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
                                 highlight = "HU",
                                 shown = c(highlight, "EU27", "EU15", "EU11", "V4"),
                                 id = paste0(var[[1]], "_country_stack")) {
-  # Without the subgroup dropdown of country_chart()
-  ids <- country_ids(id, sub = FALSE)
-  columns <- unname(var)
-  axis_name <- rep_len(axis_name, length(var))
-  data <- country_data(columns)
-  # As in country_chart()
-  unit_suffix <- unit_suffix_for(unit)
-  fraction_digits <- 1L
-  # The names of the countries in the order of the legend and of the columns. Before
-  # `highlight` is changed, as the default of `shown` reads it
-  ordered <- country_order(shown, data$countries)
-  shown <- ordered$first
-  countries <- ordered$all
-  others <- setdiff(data$countries, shown)
-  highlight <- if (!is.null(highlight)) country_names[[highlight]]
-  # The parts of each whole that the dropdown offers (by their labels), in the order
-  # of their codes: "Összesen" first, made up of the main groups, then each main
-  # group with subgroups, made up of them
-  categories <- data$categories
-  mains <- categories[code == main]
-  parts <- c(
-    list("Összesen" = mains$label),
-    setNames(lapply(mains$code, \(m) categories[main == m & code != m, label]),
-             mains$label)
-  )
-  parts <- parts[lengths(parts) > 0]
-  
-  # At first the last year with data for the most of the countries shown at first,
-  # for the main groups, in the first column, as the latest years may only have
-  # data for a few (as in country_chart()). The slider offers the years with data
-  # for any of them
-  positions <- match(shown, data$countries)
-  by_part <- lapply(data$values[parts[["Összesen"]]], `[[`, columns[[1]])
-  years <- sort(unique(unlist(lapply(by_part, names))), method = "radix")
-  counts <- vapply(years, \(year) {
-    has_value <- lapply(by_part, \(by_year) {
-      values <- by_year[[year]]
-      if (is.null(values)) rep(FALSE, length(positions)) else !is.na(values[positions])
-    })
-    sum(Reduce(`|`, has_value))
-  }, 0L)
-  year <- max(years[counts == max(counts)])
-  years <- years[counts > 0]
+  s <- country_parts_setup(var, axis_name, unit, highlight, shown, id)
   
   # A stacked series for each category (in the order of the codes, so the parts
   # are stacked in that order, from the bottom up), which add_country_stacks() fills
@@ -3096,33 +3057,33 @@ country_stack_chart <- function(var, axis_name, unit, title = NULL, var_label = 
   # country. (Without the categories of the x axis, which add_country_stacks() adds
   # at once, as an empty list of them here would make echarts4r's e_x_axis() warn.)
   # Hovering a part, or its name in the legend, highlights it in every column
-  chart <- e_chart(elementId = ids$chart)
+  chart <- e_chart(elementId = s$ids$chart)
   chart$x$opts$xAxis <- list(list(type = "category"))
   chart$x$opts$series <- c(
-    lapply(categories$label, \(label) list(
+    lapply(s$data$categories$label, \(label) list(
       name = label, type = "bar", stack = "total", data = list(),
       emphasis = list(focus = "series")
     )),
-    lapply(countries, \(name) list(name = name, type = "line", data = list(),
-                                   color = "#6d6e73"))
+    lapply(s$countries, \(name) list(name = name, type = "line", data = list(),
+                                     color = "#6d6e73"))
   )
   # The legend of the parts, which add_country_stacks() lists, and that of the
   # countries, with a small circle for each, and the name of `highlight` in bold
   chart$x$opts$legend <- list(
     list(data = list()),
     list(
-      data = lapply(countries, \(name) c(
+      data = lapply(s$countries, \(name) c(
         list(name = name),
-        if (identical(name, highlight)) list(textStyle = list(fontWeight = "bold"))
+        if (identical(name, s$highlight)) list(textStyle = list(fontWeight = "bold"))
       )),
-      selected = as.list(setNames(rep(FALSE, length(others)), others)),
+      selected = as.list(setNames(rep(FALSE, length(s$others)), s$others)),
       icon = "circle", itemWidth = 10, itemHeight = 10
     )
   )
   chart <- chart |>
     # Formatted by add_country_stacks()
     e_tooltip(trigger = "item", confine = TRUE, extraCssText = "white-space: normal;") |>
-    e_y_axis(name = axis_name[[1]], max = percent_axis_max(unit, stacked = TRUE),
+    e_y_axis(name = s$axis_name[[1]], max = percent_axis_max(unit, stacked = TRUE),
              # As in add_part_lines(), negative parts too small to see don't run the
              # axis down to -20
              min = if (unit == "%") htmlwidgets::JS("kiadas.stackMin"),
@@ -3136,21 +3097,74 @@ country_stack_chart <- function(var, axis_name, unit, title = NULL, var_label = 
   # (vertically if the names don't fit: see add_country_stacks())
   chart$x$opts$xAxis[[1]]$axisLabel <- modifyList(
     chart$x$opts$xAxis[[1]]$axisLabel,
-    c(list(interval = 0), highlight_axis_labels(highlight))
+    c(list(interval = 0), highlight_axis_labels(s$highlight))
   )
   chart <- chart |>
-    add_country_stacks(ids, data, parts, columns, axis_name, countries, year,
-                       unit_suffix, fraction_digits) |>
-    add_chart_description("Halmozott oszlopdiagram", unit_suffix, fraction_digits) |>
+    add_country_stacks(s$ids, s$data, s$parts, s$columns, s$axis_name, s$countries,
+                       s$year, s$unit_suffix, s$fraction_digits) |>
+    add_chart_description("Halmozott oszlopdiagram", s$unit_suffix, s$fraction_digits) |>
     # The title names the chosen main group, as that of a plan_actual_chart(), and
     # the year. (category_names, which the names are taken from, has the same COFOG
     # categories, as in a country_chart())
-    add_chart_layout(title, ids, second = FALSE, year_label = "")
+    add_chart_layout(title, s$ids, second = FALSE, year_label = "")
   
   country_block(
-    country_filters(ids, categories, "Összesen", var, var_label, years, year, parts = TRUE),
-    chart, ids, data, unit, var
+    country_filters(s$ids, s$data$categories, "Összesen", var, var_label, s$years,
+                    s$year, parts = TRUE),
+    chart, s$ids, s$data, unit, var
   )
+}
+
+# What a country_stack_chart() and a country_grouped_chart() share, as they show the
+# parts of a whole for each country in a year, with the same controls (see there,
+# which describe the arguments): in a list, what the parts of the chart need: the ids
+# of its elements (`ids`, see country_ids(), without the subgroup dropdown of a
+# country_chart()), its `columns` (`var` without the names), the names of its y axis
+# by column (`axis_name`), its `data` (see country_data()), its `unit`, what follows
+# the values in the tooltip and in the description for screen readers (`unit_suffix`,
+# see unit_suffix_for()) and how many decimals they have there at most
+# (`fraction_digits`), as in a country_chart(); the names of the countries in the
+# order of the legend of the countries, those of `shown` (by their codes) first, in
+# their order, then the others, in alphabetical order (`countries`, see
+# country_order()), and those of the others, which the legend switches off at first
+# (`others`); the name of the country `highlight` (by its code; NULL if it's NULL);
+# the parts of each whole that the dropdown offers, by its choices (`parts`, their
+# labels), in the order of their codes: "Összesen" first, made up of the main groups,
+# then each main group with subgroups, made up of them; and the years that the slider
+# offers at first (`years`), those with data for any of the countries shown at first,
+# for the main groups, in the first column, and the year it's at first (`year`), the
+# last one with data for the most of them, as the latest years may only have data for
+# a few (as in country_chart())
+country_parts_setup <- function(var, axis_name, unit, highlight, shown, id) {
+  columns <- unname(var)
+  data <- country_data(columns)
+  ordered <- country_order(shown, data$countries)
+  categories <- data$categories
+  mains <- categories[code == main]
+  parts <- c(
+    list("Összesen" = mains$label),
+    setNames(lapply(mains$code, \(m) categories[main == m & code != m, label]),
+             mains$label)
+  )
+  parts <- parts[lengths(parts) > 0]
+  
+  positions <- match(ordered$first, data$countries)
+  by_part <- lapply(data$values[parts[["Összesen"]]], `[[`, columns[[1]])
+  years <- sort(unique(unlist(lapply(by_part, names))), method = "radix")
+  counts <- vapply(years, \(year) {
+    has_value <- lapply(by_part, \(by_year) {
+      values <- by_year[[year]]
+      if (is.null(values)) rep(FALSE, length(positions)) else !is.na(values[positions])
+    })
+    sum(Reduce(`|`, has_value))
+  }, 0L)
+  
+  list(ids = country_ids(id, sub = FALSE), columns = columns,
+       axis_name = rep_len(axis_name, length(var)), data = data, unit = unit,
+       unit_suffix = unit_suffix_for(unit), fraction_digits = 1L,
+       countries = ordered$all, others = setdiff(data$countries, ordered$first),
+       highlight = if (!is.null(highlight)) country_names[[highlight]],
+       parts = parts, years = years[counts > 0], year = max(years[counts == max(counts)]))
 }
 
 # The columns of a country_stack_chart() (see there), with the ids `ids` (see there),
@@ -3185,6 +3199,167 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
       positions = as.list(match(countries, data$countries) - 1L),
       valuesId = data$values_id, palette = as.list(chart_palette),
       unit = unit_suffix, digits = fraction_digits
+    ))
+}
+
+# The filters and the grouped column chart of what each country's spending was made
+# up of in a year, as a country_stack_chart() shows it (see there, which describes the
+# controls, what they choose at first, the legend of the countries and the arguments),
+# but with the parts side by side rather than stacked: a group of bars for each part
+# of the whole chosen with the dropdown (the main groups of COFOG for "Összesen", at
+# first, else the subgroups of the chosen main group), with a bar in it for each
+# country (or group of countries: see group_names) switched on in the legend of the
+# countries, in the order of that legend, each in a colour of its own (see
+# add_country_grouped_bars()). The bars of a group touch, and the groups are a little
+# apart. Below the chart are the same two legends as below a country_stack_chart():
+# that of the parts of the chosen whole, which switches them on and off (all of them
+# are on at first, and a part switched off has no group), with a small grey circle for
+# each, as the bars aren't coloured by part, and that of all the countries, in the
+# colours of their bars. So the countries can be compared part by part, each part
+# from 0, which the columns of a country_stack_chart() only allow for the bottom
+# part, but a country's bars don't add up to its whole. `unit` (unless it's "")
+# follows the values in the tooltip,
+# which shows those of all the countries in the hovered group, and with `unit = "%"`,
+# the y axis ends at 100 at most, unless a bar reaches above it (see
+# percent_axis_max()). The names of the parts label the groups below the plot, out of
+# the way of the bars below 0, and the line of 0 is drawn across the plot instead, as
+# in a waterfall chart (see waterfall_frame()). The chart has no title if `title` is
+# NULL, else `title` followed by the name of the main group (unless it's "Összesen")
+# and the year, as in a country_stack_chart(). As in category_chart(), each call has
+# its own element ids (made from `id`), and the chart is only drawn once it comes near
+# the viewport, then starting from the current choices of its controls. What it shares
+# with a country_stack_chart() (country_parts_setup()), add_country_grouped_bars(),
+# and the helpers of country_chart() and of category_chart() make its parts
+country_grouped_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
+                                  highlight = "HU",
+                                  shown = c(highlight, "EU27", "EU15", "EU11", "V4"),
+                                  id = paste0(var[[1]], "_country_grouped")) {
+  s <- country_parts_setup(var, axis_name, unit, highlight, shown, id)
+  
+  # A series of bars for each country, in the order of the legend, so that its bars
+  # come in that order in each group, which add_country_grouped_bars() fills in for
+  # the countries shown, and colours: the bars of a group touch (barGap), and the
+  # groups are 20% of their width apart (barCategoryGap, which ECharts takes from any
+  # of the series). Hovering a bar, or the name of its country in the legend,
+  # highlights the country's bars in every group. Then one without data for each
+  # category, which give the legend of the parts its names, in a grey that tells only
+  # whether they're switched on, as the countries of a country_stack_chart() have. After
+  # them, a series of no data, which the legends don't list (so it can't be switched
+  # off), with the line of 0 across the plot, over the bars, in the colour of the line
+  # of the y axis, neither highlighted nor faded with them (as one_line_series), since
+  # the labels of the x axis stay at the bottom of the plot, without its line and
+  # ticks, as in a waterfall chart (see waterfall_frame()). (Without the categories of
+  # the x axis, which add_country_grouped_bars() adds at once, as an empty list of them
+  # here would make echarts4r's e_x_axis() warn)
+  chart <- e_chart(elementId = s$ids$chart)
+  chart$x$opts$xAxis <- list(list(type = "category",
+                                  axisLine = list(show = FALSE, onZero = FALSE),
+                                  axisTick = list(show = FALSE)))
+  chart$x$opts$series <- c(
+    lapply(s$countries, \(name) list(
+      name = name, type = "bar", data = list(), barGap = "0%", barCategoryGap = "20%",
+      emphasis = list(focus = "series")
+    )),
+    lapply(s$data$categories$label, \(label) list(name = label, type = "line",
+                                                  data = list(), color = "#6d6e73")),
+    list(list(
+      id = "zero", type = "line", data = list(), silent = TRUE,
+      markLine = list(data = list(list(yAxis = 0)), symbol = "none", silent = TRUE,
+                      animation = FALSE, label = list(show = FALSE),
+                      emphasis = list(disabled = TRUE),
+                      blur = list(lineStyle = list(opacity = 1)),
+                      lineStyle = list(color = "#6e7079", type = "solid", width = 1))
+    ))
+  )
+  # The legend of the parts, which add_country_grouped_bars() lists, with a small
+  # circle for each, and that of the countries, in the colours of their bars, with the
+  # name of `highlight` in bold, as in a country_stack_chart()
+  chart$x$opts$legend <- list(
+    list(data = list(), icon = "circle", itemWidth = 10, itemHeight = 10),
+    list(
+      data = lapply(s$countries, \(name) c(
+        list(name = name),
+        if (identical(name, s$highlight)) list(textStyle = list(fontWeight = "bold"))
+      )),
+      selected = as.list(setNames(rep(FALSE, length(s$others)), s$others))
+    )
+  )
+  chart <- chart |>
+    # Formatted by add_country_grouped_bars(), for the hovered group: kept within the
+    # chart, with its lines wrapped, as the tooltip of the lines in
+    # add_category_lines()
+    e_tooltip(trigger = "axis", axisPointer = list(type = "shadow"), confine = TRUE,
+              extraCssText = "white-space: normal;") |>
+    e_y_axis(name = s$axis_name[[1]], max = percent_axis_max(unit),
+             # As in a country_stack_chart(), negative values too small to see don't
+             # run the axis down
+             min = htmlwidgets::JS("kiadas.stackMin"),
+             axisLabel = list(formatter = axis_number_label)) |>
+    add_chart_frame(x_name = "Kategória") |>
+    # Room for a legend of one line and the credit below the labels of the x axis,
+    # which add_chart_layout() moves up by the room for the legends, as in a
+    # country_stack_chart()
+    e_grid(outerBounds = list(left = 0, right = 0, top = 0, bottom = 45))
+  # Every group is labelled, vertically, as in a waterfall chart (the data hook also
+  # breaks the long names of the parts into lines)
+  chart$x$opts$xAxis[[1]]$axisLabel <- modifyList(chart$x$opts$xAxis[[1]]$axisLabel,
+                                                  list(interval = 0, rotate = 90))
+  chart <- chart |>
+    add_country_grouped_bars(s) |>
+    add_chart_description("Csoportosított oszlopdiagram", s$unit_suffix,
+                          s$fraction_digits) |>
+    # The title names the chosen main group and the year, as in a
+    # country_stack_chart()
+    add_chart_layout(title, s$ids, second = FALSE, year_label = "")
+  
+  country_block(
+    country_filters(s$ids, s$data$categories, "Összesen", var, var_label, s$years,
+                    s$year, parts = TRUE),
+    chart, s$ids, s$data, unit, var
+  )
+}
+
+# The bars of a country_grouped_chart() (see there, and country_parts_setup() for
+# `s`): a group for each of the parts of the whole chosen with the dropdown (by its
+# choices, their labels in s$parts), in their order, that is switched on in the legend
+# of the parts and has a value for a country switched on in the legend of the
+# countries in the year chosen with the slider, in the column chosen with the radio
+# buttons (or in the only one of s$columns), labelled with its name; and in each group
+# a bar for each of the countries s$countries switched on, in their order (that of the
+# series), with its place left empty where a country has no value. The legend of the
+# parts lists those of the chosen whole, in their order, and each part stays switched
+# on or off while other wholes are chosen, as the parts of a country_stack_chart() do.
+# The y axis is named after the column, in s$axis_name. Each country switched
+# on has a colour of its own, as its line in a country_lines_chart() (see
+# add_country_lines()): that of s$highlight (if any) is orange, and each of the others
+# takes the first colour of chart_palette (without the orange) that no other country
+# shown has, and keeps it while it's shown. The names of the parts are broken into as
+# many lines as fit beside each other in a group, up to three, the rest cut short, as
+# the names of the main groups of a waterfall chart (see add_country_waterfall()).
+# The slider offers the years with a value for a part in the column for a country
+# switched on (or, if none is, for any country), and when the choices change, it
+# keeps its year, or moves to the nearest one offered, as in add_country_stacks()
+# (which also tells how the year is shown, and kept for the title), starting from
+# s$year. The tooltip shows the hovered group: the part and the year, then each
+# country with a value, and its value followed by s$unit_suffix, with at most
+# s$fraction_digits decimals (or two significant digits if that's more precise)
+add_country_grouped_bars <- function(chart, s) {
+  # As in add_country_lines()
+  highlight_color <- "#ff994d"
+  htmlwidgets::onRender(chart, "kiadas.countryGroupedBars",
+    data = list(
+      mainId = s$ids$main, columnId = if (length(s$columns) > 1) s$ids$var,
+      yearId = s$ids$base, year = s$year, columns = as.list(s$columns),
+      axisNames = as.list(setNames(s$axis_name, s$columns)),
+      parts = lapply(s$parts, as.list),
+      names = as.list(setNames(s$data$categories$name, s$data$categories$label)),
+      countries = as.list(s$countries),
+      # The position of each country among the countries of `data`
+      positions = as.list(match(s$countries, s$data$countries) - 1L),
+      valuesId = s$data$values_id, highlight = s$highlight,
+      highlightColor = highlight_color,
+      palette = as.list(setdiff(chart_palette, highlight_color)),
+      unit = s$unit_suffix, digits = s$fraction_digits
     ))
 }
 

@@ -1,7 +1,8 @@
 // The parts of the charts of the countries, of country_chart(),
 // country_lines_chart(), country_contrast_chart(), country_heatmap(),
-// country_contrast_heatmap() and country_stack_chart() in charts.R: their bars, lines,
-// cells and columns (countryBars, countryLines, countryHeatmap, countryStacks). Each
+// country_contrast_heatmap(), country_stack_chart() and country_grouped_chart() in
+// charts.R: their bars, lines, cells and columns (countryBars, countryLines,
+// countryHeatmap, countryStacks, countryGroupedBars). Each
 // is the render hook of the function of charts.R that it's named after
 // (add_country_bars() and so on), which describes what it does: htmlwidgets calls it
 // with the chart's element `el`, its data `x`, and the hook's `data`. countryLines and
@@ -426,6 +427,186 @@ kiadas.countryStacks = function(el, x, data) {
         return p.name + ', ' + year + '<br>' + p.marker + ' ' + p.seriesName +
           ': <b style="white-space: nowrap">' + format.format(p.value[1]) +
           data.unit + '</b>';
+      }
+    }
+  });
+};
+
+// The render hook of add_country_grouped_bars()
+kiadas.countryGroupedBars = function(el, x, data) {
+  var chart = echarts.getInstanceByDom(el);
+  var main = document.getElementById(data.mainId);
+  var choice = data.columnId && document.getElementById(data.columnId);
+  var slider = document.getElementById(data.yearId);
+  var option = chart.getOption();
+  // The chosen year, the years offered, how many groups are drawn, whether each
+  // country is switched on in the legend of the countries (by name), the colours of
+  // those switched on (by name), and whether the bars have been drawn at first
+  // (after which a new year means that the controls or the legends changed it)
+  var year = data.year, offered = [], count = 0, on = {}, colors = {}, ready = false;
+  var selected = option.legend[1].selected || {};
+  data.countries.forEach(function(name) { on[name] = selected[name] !== false; });
+
+  // As in add_country_stacks()
+  function parts() { return data.parts[main.value] || []; }
+  function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
+  function values() {
+    var all = kiadas.json(data.valuesId);
+    return parts().map(function(label) { return all[label][column()]; });
+  }
+
+  // Gives each country switched on a colour of its own, which it keeps while it's
+  // on, and takes back those of the countries switched off, as kiadas.countryLines()
+  // colours the lines (see add_country_grouped_bars())
+  function recolor() {
+    Object.keys(colors).forEach(function(name) {
+      if (!on[name]) delete colors[name];
+    });
+    data.countries.forEach(function(name) {
+      if (!on[name] || colors[name]) return;
+      var used = Object.values(colors);
+      colors[name] = name === data.highlight ? data.highlightColor :
+        data.palette.find(function(color) { return used.indexOf(color) < 0; }) ||
+        data.palette[used.length % data.palette.length];
+    });
+  }
+
+  // The labels of the groups, as those of the columns of a waterfall chart (see
+  // kiadas.waterfall() in js/waterfall.js): a name broken into lines up to 150px
+  // long, in the font of the labels, at most `lines` of them, the last one with all
+  // the words left (which ECharts cuts short, with an ellipsis, as the labels are at
+  // most that long). As many lines as fit beside each other in a group (of `count`),
+  // 15px each, 4px apart from those of the next group (so that ECharts hides none),
+  // but at least one and at most three. The plot takes up 75% of the width of the
+  // chart, as in add_country_stacks()
+  var context = document.createElement('canvas').getContext('2d');
+  context.font = '12px ' + option.textStyle.fontFamily;
+  function groupLabels() {
+    var room = 0.75 * el.clientWidth / count;
+    var lines = Math.max(1, Math.min(3, Math.floor((room - 4) / 15)));
+    return {
+      width: 150, overflow: 'truncate', lineHeight: 15,
+      formatter: function(name) {
+        return name.split(' ').reduce(function(broken, word) {
+          var last = broken[broken.length - 1];
+          if (last != null && (broken.length === lines ||
+                               context.measureText(last + ' ' + word).width <= 150)) {
+            broken[broken.length - 1] = last + ' ' + word;
+          } else {
+            broken.push(word);
+          }
+          return broken;
+        }, []).join('\n');
+      }
+    };
+  }
+
+  // Draws the bars of the chosen year (see add_country_grouped_bars()): a group for
+  // each part switched on in the legend of the parts with a value for a country
+  // switched on, and in it the bars of those countries, each in its colour, and lists
+  // the parts of the chosen whole in the legend of the parts. ECharts keeps whether
+  // each part is switched on in that legend, also while it doesn't list it, as another
+  // whole is chosen
+  function draw() {
+    var labels = parts(), byPart = values(), groups = [];
+    var picked = chart.getOption().legend[0].selected || {};
+    var shown = data.positions.filter(function(_, j) { return on[data.countries[j]]; });
+    labels.forEach(function(label, k) {
+      var byYear = byPart[k][year];
+      if (picked[label] !== false && byYear &&
+          shown.some(function(i) { return byYear[i] != null; })) {
+        groups.push({ name: data.names[label], values: byYear });
+      }
+    });
+    count = groups.length;
+    recolor();
+    chart.setOption({
+      xAxis: { data: groups.map(function(group) { return group.name; }),
+               axisLabel: groupLabels() },
+      yAxis: { name: data.axisNames[column()] },
+      legend: [{ data: labels }],
+      // Those of the countries (those of the parts and of the line of 0 come after
+      // them)
+      series: data.countries.map(function(name, j) {
+        if (!on[name]) return { data: [] };
+        var i = data.positions[j];
+        return {
+          color: colors[name],
+          data: groups.map(function(group) {
+            var value = group.values[i];
+            return { name: group.name, value: [group.name, value == null ? null : value] };
+          })
+        };
+      })
+    });
+  }
+
+  // After hiding the tooltip (see kiadas.hideTip())
+  slider.addEventListener('input', function() {
+    if (ready) kiadas.hideTip(chart);
+    year = kiadas.chosenYear(slider, offered);
+    draw();
+  });
+
+  // Offers the years with a value for a part of the chosen whole in the chosen
+  // column for a country switched on (or, if none is, for any country), at the
+  // chosen year or, if it isn't among them, at the nearest one, as in
+  // add_country_stacks(). (As the keys of an object, the years come in ascending
+  // order)
+  function offer() {
+    var byPart = values();
+    function covered(positions) {
+      var has = {};
+      byPart.forEach(function(byYear) {
+        Object.keys(byYear).forEach(function(y) {
+          if (positions.some(function(i) { return byYear[y][i] != null; })) {
+            has[y] = true;
+          }
+        });
+      });
+      return Object.keys(has);
+    }
+    offered = covered(data.positions.filter(function(_, j) {
+      return on[data.countries[j]];
+    }));
+    if (!offered.length) offered = covered(data.positions);
+    kiadas.offerYears(slider, offered, year);
+    slider.dispatchEvent(new Event('input'));
+  }
+  // The radio buttons follow the dropdown (see country_filters())
+  main.addEventListener('change', offer);
+  if (choice) choice.addEventListener('change', offer);
+  // Whenever a part or a country is switched on or off in a legend, by a click or
+  // by an action of any kind, each of which has an event of its own, as in
+  // add_country_stacks(). (The years offered only depend on the countries, but the
+  // groups drawn on the parts too)
+  ['legendselectchanged', 'legendselected', 'legendunselected', 'legendselectall',
+   'legendinverseselect'].forEach(function(type) {
+    chart.on(type, function(e) {
+      data.countries.forEach(function(name) { on[name] = e.selected[name] !== false; });
+      offer();
+    });
+  });
+  // The names of the parts fit in a new width differently
+  window.addEventListener('resize', function() {
+    chart.setOption({ xAxis: { axisLabel: groupLabels() } });
+  });
+  offer();
+  ready = true;
+
+  // The hovered group: the part and the year, then each country with a value
+  var format = kiadas.numberFormat(data.digits);
+  chart.setOption({
+    tooltip: {
+      formatter: function(params) {
+        params = [].concat(params).filter(function(p) {
+          return p.value != null && p.value[1] != null;
+        });
+        if (!params.length) return '';
+        return params[0].name + ', ' + year + '<br>' + params.map(function(p) {
+          return p.marker + ' ' + p.seriesName + ': <b style="white-space: nowrap">' +
+            format.format(p.value[1]) + data.unit + '</b>';
+        }).join('<br>');
       }
     }
   });

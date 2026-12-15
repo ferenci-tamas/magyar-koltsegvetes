@@ -510,7 +510,20 @@ country_stack_chart(
 )
 ```
 
-Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog -- csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Ha azonban azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz vagy országcsoporthoz), akkor máris jól ábrázolható a dolog. Ha a összevetést különbség használatával tesszük, tehát Magyarország és az összehasonlító ország GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl itt is választható vízesés-diagram is, mely ezúttal is látványosan mutatja, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:
+Itt is igaz, hogy az alsó és felső (GDP-arányos ábrázolás esetén csak az alsó) kategória kivételével a többit nehéz összehasonlítani, mivel mindkét végpontjuk mozog -- csak itt a megoldás is nehezebb, mert mindkét dimenzió kategoriális, így egyiket sem lehet egyszerűen egy folytonos tengelyre rakni, és vonaldiagramot húzni, ahogy korábban tettük. Azt persze megtehetjük, hogy továbbra is oszlopokat rajzolunk, csak épp egymás mellé, nem egymás tetejére; a dolog egyetlen hátránya, hogy -- pláne sok kategóriánál -- nehezen lesz áttekinthető:
+
+```{r}
+country_grouped_chart(
+  c("Összes kiadás" = "prop", "GDP" = "propgdp", "Főcsoport kiadásai" = "propParent"),
+  axis_name = c("Kiadás [az összes kiadás %-ában]", "Kiadás [a GDP %-ában]",
+                "Kiadás [a főcsoport kiadásainak %-ában]"),
+  unit = "%",
+  var_label = "Arányosítás:",
+  title = "Az európai uniós országok kiadásainak aránya, kategóriánként"
+)
+```
+
+Ha azt a kompromisszumot tesszük, hogy csak két országot hasonlítunk (praktikusan: Magyarországot egy összehasonlítási alapot jelentő országhoz vagy országcsoporthoz), és számszerű mutatót választunk az összevetésre, akkor azonban máris jól ábrázolható a dolog. Ha a összevetést különbség használatával tesszük, tehát Magyarország és az összehasonlító ország GDP- vagy teljes kiadás-arányos költéseit kivonjuk egymásból, százalékpontban, akkor a szokásos oszlopdiagramon túl itt is választható vízesés-diagram is, mely ezúttal is látványosan mutatja, hogy az eltérések nullára (ha a teljes kiadáshoz viszonyítunk) vagy az újraelosztási ráták különbségére (ha a GDP-arányos költést nézzük) zárnak:
 
 ```{r}
 country_waterfall_chart(
