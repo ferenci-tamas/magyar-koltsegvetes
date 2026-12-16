@@ -5,18 +5,19 @@
 
 testthat::local_edition(3)
 
-# The members' accrual-based rows in COFOG, with the rate (`eur`) that converts their
-# national currency to euros: the ratio of their GDP in euros and in national currency
+# The members' accrual-based rows in COFOG, and their totals (which have no code), with
+# the rate (`eur`) that converts their national currency to euros: the ratio of their
+# GDP in euros and in national currency
 members_rows <- function() cached("members_rows", {
-  rows <- country_rows()[type == "actual_cofog" & !is.na(cofog)]
+  rows <- country_rows()[type == "actual_cofog" & (!is.na(cofog) | level == "total")]
   rows[, eur := gdpEUR / gdp]
   rows
 })
 
 # The averages computed anew from the members' rows: for each group, year and
-# category, the members' spending summed in euros, over their total spending, their
-# GDP, and their main group's spending, summed in euros; with how many members have
-# data (`members`)
+# category (by its code, NA for the total), the members' spending summed in euros, over
+# their total spending, their GDP, and their main group's spending, summed in euros;
+# with how many members have data (`members`)
 group_averages <- function() cached("group_averages", {
   rows <- members_rows()
   rbindlist(lapply(group_codes(), \(g) {
@@ -85,11 +86,14 @@ test_that("the EU27's averages agree with Eurostat's own", {
   published <- as.data.table(published)[!is.na(values), .(
     cofog = cofog99, year = as.integer(year(time)), unit, published = values
   )]
-  ours <- melt(raw_data()[geo == "EU27", .(cofog, year, PC_GDP = propgdp, PC_TOT = prop)],
+  # Each category, and the total, which is Eurostat's TOTAL
+  ours <- melt(raw_data()[geo == "EU27", .(cofog = fifelse(level == "total", "TOTAL", cofog), year,
+                                           PC_GDP = propgdp, PC_TOT = prop)],
                id.vars = c("cofog", "year"), variable.name = "unit", value.name = "ours",
                variable.factor = FALSE)
-  checked <- ours[published[cofog != "TOTAL"], on = .(cofog, year, unit), nomatch = 0]
+  checked <- ours[published, on = .(cofog, year, unit), nomatch = 0]
   expect_gt(nrow(checked), 1000)
+  expect_gt(checked[cofog == "TOTAL" & unit == "PC_GDP", .N], 10)
   # Eurostat publishes them rounded to 0.1 (percentage points), from unrounded
   # national data, so ours are within half of that, give or take the rounding of the
   # national data. (If Eurostat has revised the national data since the snapshot, this

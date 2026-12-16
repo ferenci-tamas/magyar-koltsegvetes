@@ -33,7 +33,9 @@ test_that("a row is identified by its country, year, type and codes", {
   rd <- raw_data()
   expect_identical(anyDuplicated(rd, by = c("geo", "year", "type", "huncode", "cofog")), 0L)
   expect_false(anyNA(rd[, .(geo, year, type, level, yearchr, typeLabel, nameLabel, name)]))
-  expect_true(all(!is.na(rd$huncode) | !is.na(rd$cofog)))
+  # Every row has a code, but the totals, which have none (so there's one of them for
+  # each country, year and type)
+  expect_identical(is.na(rd$huncode) & is.na(rd$cofog), rd$level == "total")
   expect_identical(rd$yearchr, as.character(rd$year))
   expect_false(is.unsorted(rd$year))
 })
@@ -70,12 +72,23 @@ test_that("the level of a row is that of its code in the data's own classificati
   # The cash-based data come in the Hungarian classification, the accrual-based in
   # COFOG; a row only coded in the other is a sum of the codes of the data's own (see
   # aggregates.R). So the bridged public debt is a main group (F15) in the former,
-  # and a subgroup (GF0107) in the latter
+  # and a subgroup (GF0107) in the latter. A row without a code is a total (see above)
   code <- rd[, fifelse(type == "actual_cofog", fcoalesce(cofog, huncode), fcoalesce(huncode, cofog))]
   main <- grepl("^G?F[0-9]{2}$", code)
-  expect_identical(rd$level, fifelse(main, "main_group", "subgroup"))
+  expect_identical(rd$level, fifelse(is.na(code), "total", fifelse(main, "main_group", "subgroup")))
   expect_setequal(rd[huncode == "F15", unique(paste(type, level))],
                   c("original_plan main_group", "actual main_group", "actual_cofog subgroup"))
+})
+
+test_that("each country and group of countries has a total in every year and type of its data", {
+  rd <- raw_data()
+  # None without, and as many totals as there are countries, years and types: so one
+  # for each
+  totals <- rd[level == "total"]
+  expect_identical(nrow(rd[!totals, on = .(geo, year, type)]), 0L)
+  expect_identical(nrow(totals), uniqueN(rd, by = c("geo", "year", "type")))
+  # Labelled last, after the categories of both classifications
+  expect_identical(unique(as.character(totals$nameLabel)), tail(levels(rd$nameLabel), 1))
 })
 
 test_that("the types of data are labelled in the order the charts list them", {
@@ -93,11 +106,13 @@ test_that("each category is named, and labelled with its codes in both classific
   # names by code (several would duplicate rows)
   expect_identical(anyDuplicated(hun_names$huncode), 0L)
   cofog_names <- project_csv("cofog-kod-nev.csv")
-  # The Hungarian name wherever there's a Hungarian code (fuggelek.qmd), else COFOG's
+  # The Hungarian name wherever there's a Hungarian code (fuggelek.qmd), else COFOG's;
+  # the totals, of no code, are named as COFOG's total
   expect_identical(rd[!is.na(huncode), name],
                    hun_names$hunname[match(rd[!is.na(huncode), huncode], hun_names$huncode)])
   expect_identical(rd[is.na(huncode), name],
-                   cofog_names$cofogMagyar[match(rd[is.na(huncode), cofog], cofog_names$cofog)])
+                   cofog_names$cofogMagyar[match(rd[is.na(huncode), fcoalesce(cofog, "TOTAL")],
+                                                 cofog_names$cofog)])
   # Each label names the category, and its code in each classification: the code
   # itself, else the sum it's made of in the other, else a dash
   expected <- rd[, paste0(name, " (Magyar: ", code$code_label(huncode, cofog), ", COFOG: ",
@@ -115,7 +130,8 @@ test_that("each category is named, and labelled with its codes in both classific
 test_that("the averages of the groups of countries have no values of their own", {
   rd <- raw_data()[geo %in% group_codes()]
   expect_identical(unique(rd$type), "actual_cofog")
-  expect_true(all(!is.na(rd$cofog)))
+  # Of the categories of COFOG, and of the total
+  expect_true(all(!is.na(rd$cofog) | rd$level == "total"))
   for (col in c("value", "total", "totalParent", "gdp", "gdpEUR", "deflatorGDP",
                 "deflatorHICP", "deflatorP3S13", "valuedeflGDP", "valuedeflHICP",
                 "valuedeflP3S13")) {

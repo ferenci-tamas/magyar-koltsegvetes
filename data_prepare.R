@@ -1,7 +1,6 @@
 library(data.table)
 
 source("aggregates.R")
-
 source("countries.R")
 
 BridgeData <- fread("BridgeData.csv")
@@ -36,6 +35,7 @@ HunData <- rbind(
   HunData[doc_type == "Zarszamadas" & type == "actual" & year == 2002 & level %in% c("main_group", "subgroup"), .(year, type, level, huncode, value)]
 )
 # HunData[, .N , .(huncode)]
+# table(HunData[, .N , .(huncode)]$N)
 # HunData[is.na(value)]
 if(nrow(HunData[year == 2025 & type == "original_plan" & huncode == "F01.e"]) == 0) HunData <- rbind(HunData, data.table(year = 2025, type = "original_plan", level = "subgroup", huncode = "F01.e", value = 0))
 if(nrow(HunData[year == 2025 & type == "actual" & huncode == "F01.e"]) == 0) HunData <- rbind(HunData, data.table(year = 2025, type = "actual", level = "subgroup", huncode = "F01.e", value = 0))
@@ -100,6 +100,11 @@ RawData[, name := ifelse(!is.na(huncode), hunMagyar, cofogMagyar)]
 RawData[, hunMagyar := NULL]
 RawData[, cofogMagyar := NULL]
 
+RawData <- rbind(RawData, unique(RawData[, .(geo, year, type, total)])[, .(
+  geo, year, type, level = "total", value = total, total,
+  name = CofogName[cofog == "TOTAL", cofogMagyar]
+)], fill = TRUE)
+
 ################################################################
 
 InflData <- data.table(eurostat::get_eurostat("prc_hicp_aind", filters = list(freq = "A", unit = "INX_A_AVG", coicop = "CP00", geo = country_groups$EU27), cache = FALSE))
@@ -157,7 +162,7 @@ RawData[, propgdp := value / gdp * 100]
 RawData[, propParent := value / totalParent * 100]
 
 RawData <- rbind(RawData, rbindlist(lapply(seq_along(country_groups), function(i)
-  RawData[type == "actual_cofog" & !is.na(cofog) & geo %in% country_groups[[i]],
+  RawData[type == "actual_cofog" & (!is.na(cofog) | level == "total") & geo %in% country_groups[[i]],
           .(geo = names(country_groups)[i], value = NA, total = NA, totalParent = NA,
             deflatorHICP = NA, deflatorGDP = NA, deflatorP3S13 = NA, gdp = NA,
             gdpEUR = NA,

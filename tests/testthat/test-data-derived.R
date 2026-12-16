@@ -39,6 +39,19 @@ test_that("the main groups' shares add up to 100%", {
   expect_equal(sums$sum, rep(100, nrow(sums)), tolerance = 1e-12)
 })
 
+test_that("a country's total is the sum of its main groups, 100% of its spending", {
+  # In the data's own classification, as `total`; so its share of the GDP is the
+  # redistribution rate (see above). It isn't in a main group, so it has no share of one
+  totals <- country_rows()[level == "total"]
+  sums <- native_rows()[level == "main_group", .(sum = sum(value)), by = .(geo, year, type)]
+  checked <- sums[totals, on = .(geo, year, type)]
+  expect_identical(nrow(checked), nrow(sums))
+  expect_equal(checked$value, checked$sum, tolerance = 1e-12)
+  expect_identical(checked$value, checked$total)
+  expect_equal(checked$prop, rep(100, nrow(checked)), tolerance = 1e-12)
+  expect_true(all(is.na(checked$totalParent)) && all(is.na(checked$propParent)))
+})
+
 test_that("the subgroups' shares of their main group add up to 100%", {
   # Within the rounding of the published figures: to 0.1 million forints in the
   # budgets, to 1 million at most in Eurostat's data

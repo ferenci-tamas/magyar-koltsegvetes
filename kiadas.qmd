@@ -18,8 +18,9 @@ source("countries.R", local = knitr::knit_global())
 # groups of countries in prop, propgdp and propParent (see countries.R)
 RawData <- readRDS("koltsegvetes-funkcionalis-kiadas.rds")
 # Hungary's rows, which all the charts below show (and refer to by their numbers
-# in this table, as CategoryPaths does)
-HURawData <- RawData[geo == "HU"]
+# in this table, as CategoryPaths does): those of its categories, without its
+# totals (of the level "total"), which none of them shows
+HURawData <- RawData[geo == "HU" & level != "total"]
 
 # Where each row of HURawData sits in the Hungarian and in the COFOG hierarchy:
 # under its main group (huncodeParent / cofogParent), as "Összesen" if it's the main group
