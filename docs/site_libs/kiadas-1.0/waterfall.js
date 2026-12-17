@@ -70,7 +70,8 @@ kiadas.waterfallColumns = function(rows, measure, bars) {
 // what the hook's own controls have the chart compare in it: the main groups, `rows`,
 // each with its `name` and the `values` of the two compared, the second one's (as
 // Magyarország) contrasted with the first one's (see kiadas.waterfallColumns()); the
-// names of the two, `names`; and what follows the name of the hovered column in the
+// names of the two, `names`, and as the tooltip names them, `labels` (by default
+// `names`: see kiadas.groupName()); and what follows the name of the hovered column in the
 // first line of the tooltip, `caption` (as ', 2024', the year in which two countries
 // are compared). This follows the radio buttons of the display, drawing the columns
 // anew whenever it changes, and labels the columns, as the width of the chart has
@@ -91,10 +92,11 @@ kiadas.waterfall = function(el, data, compared) {
   // ratios is a log axis with the same options, given in full, as ECharts makes an
   // axis of another type anew, from the options it's then given alone
   var axis = option.yAxis[0];
-  // The names of the two compared and the caption of the tooltip, as drawn, what each
-  // column drawn shows and by which measure (see draw()), and how many columns the
-  // main groups and their total make (drawn or not)
-  var names = [], caption = '', drawn = [], measured = 'difference', count = 1;
+  // The names of the two compared, also as the tooltip names them, and the caption of
+  // the tooltip, as drawn, what each column drawn shows and by which measure (see
+  // draw()), and how many columns the main groups and their total make (drawn or not)
+  var names = [], tooltipNames = [], caption = '', drawn = [], measured = 'difference';
+  var count = 1;
 
   function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
   function measure() { return contrast ? kiadas.checked(contrast) : 'difference'; }
@@ -170,6 +172,7 @@ kiadas.waterfall = function(el, data, compared) {
     var chosen = ratios ? 'bars' : kiadas.checked(display), bars = chosen === 'bars';
     var shown = compared(column());
     names = shown.names;
+    tooltipNames = shown.labels || names;
     caption = shown.caption || '';
     count = shown.rows.length + 1;
     drawn = kiadas.waterfallColumns(shown.rows, measured, bars) || [];
@@ -241,8 +244,8 @@ kiadas.waterfall = function(el, data, compared) {
         if (!c) return '';
         return [
           p.marker + ' ' + c.name + caption,
-          names[1] + ': ' + bold(formats.value(c.values[1])),
-          names[0] + ': ' + bold(formats.value(c.values[0])),
+          tooltipNames[1] + ': ' + bold(formats.value(c.values[1])),
+          tooltipNames[0] + ': ' + bold(formats.value(c.values[0])),
           contrastNames[measured] + ': ' + bold(formats[measured](c.contrast))
         ].join('<br>');
       }
@@ -279,11 +282,21 @@ kiadas.countryWaterfall = function(el, x, data) {
   }
 
   // The two countries' values of each main group in the chosen year (see
-  // kiadas.waterfall())
+  // kiadas.waterfall()), and as the tooltip names the two, a group of countries with
+  // how many of its members have a value of every main group in the year, of which
+  // its values are the averages (see kiadas.groupName())
   var waterfall = kiadas.waterfall(el, data, function(column) {
     var byPart = values(column), at = positions();
+    var every = data.countries.map(function(_, i) {
+      return byPart.every(function(byYear) {
+        return byYear[year] && byYear[year][i] != null;
+      }) ? true : null;
+    });
     return {
       names: [from.value, to.value], caption: ', ' + year,
+      labels: [from.value, to.value].map(function(name) {
+        return kiadas.groupName(name, data.groupMembers, every);
+      }),
       rows: data.parts.map(function(label, k) {
         var byYear = byPart[k][year] || [];
         return { name: data.names[k], values: at.map(function(i) { return byYear[i]; }) };

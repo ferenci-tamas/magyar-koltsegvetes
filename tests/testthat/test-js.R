@@ -343,6 +343,54 @@ test_that("contrast() gives the ratio or the difference of the reference's value
   }
 })
 
+test_that("groupName() names a group of countries with how many of its members have a value", {
+  skip_if_not_installed("V8")
+  name <- \(args) js(paste0("kiadas.groupName(", args, ")"))
+  # EU3 has four members, of which the fourth has no data at all (no position)
+  groups <- "{EU3: {positions: [0, 2, 3], size: 4}}"
+  values <- "[1, null, 2, null, 5]"
+  expect_identical(name(paste0("'Ausztria', ", groups, ", ", values)), "Ausztria")
+  expect_identical(name(paste0("'EU3', undefined, ", values)), "EU3")
+  expect_identical(name(paste0("'EU3', ", groups, ", ", values)), "EU3 (2/4 ország)")
+  expect_identical(name(paste0("'EU3', ", groups, ", null")), "EU3 (0/4 ország)")
+  # Compared with a year with as many members with a value, or with another number of
+  # them (none, if the year has no values)
+  expect_identical(name(paste0("'EU3', ", groups, ", ", values, ", [3, 3, 3, null], 'a bázisévben'")),
+                   "EU3 (2/4 ország)")
+  expect_identical(name(paste0("'EU3', ", groups, ", ", values,
+                               ", [3, null, null, null], 'a bázisévben'")),
+                   "EU3 (2/4 ország, a bázisévben 1)")
+  expect_identical(name(paste0("'EU3', ", groups, ", ", values, ", null, 'az előző évben'")),
+                   "EU3 (2/4 ország, az előző évben 0)")
+})
+
+test_that("lineTooltip() names the title and the points by `rename`, as modeTooltip() keeps it", {
+  skip_if_not_installed("V8")
+  # With a stand-in for the format of the numbers, as V8 may lack Intl
+  tooltips <- js(paste(
+    "(function() {",
+    "  var numberFormat = kiadas.numberFormat;",
+    "  kiadas.numberFormat = function() { return { format: String }; };",
+    "  try {",
+    "    var format = kiadas.lineTooltip({digits: 1, unit: '', value: 'value.1'},",
+    "                                    function(name) { return name + '!'; });",
+    "    var points = [{marker: '', name: 'X', seriesName: 'A', value: ['X', 1]},",
+    "                  {marker: '', name: 'X', seriesName: 'B', value: ['X', null]}];",
+    "    var mode = kiadas.modeTooltip(format, function() { return {digits: 2, unit: ''}; });",
+    "    return [format(points), mode(points)];",
+    "  } finally {",
+    "    kiadas.numberFormat = numberFormat;",
+    "  }",
+    "})()"
+  ))
+  expect_length(tooltips, 2)
+  for (tooltip in tooltips) {
+    expect_match(tooltip, "^X!<br> A!: ")
+    # A point without a value is left out
+    expect_no_match(tooltip, "B")
+  }
+})
+
 test_that("difference() is the difference of the decimals, without the error of floating point", {
   skip_if_not_installed("V8")
   difference <- \(a, b) js("kiadas.difference(%s, %s)", a, b)

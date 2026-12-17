@@ -2216,7 +2216,10 @@ country_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
 # them) and their names (`name`); the `total` spending (see total_label), which has no
 # code, so it isn't among them, with its `label` and `name`; the Hungarian names of
 # the `countries` with data, including the groups of countries (see country_names and
-# group_names), whose names are also in `groups`; and their `values`, for each
+# group_names), whose names are also in `groups`, with the `members` of each group (by
+# its name: their `positions` among `countries`, and how many it has, its `size`), of
+# which the tooltips tell how many a value is the average of (see kiadas.groupName() in
+# js/kiadas.js); and their `values`, for each
 # category and for the total (by label) and column
 # (the columns sorted, so that the charts of the same columns make the same file,
 # whatever their order), in each year with data for any country (by year), in the
@@ -2253,8 +2256,15 @@ country_data <- function(columns) {
       values
     })), columns)
   })
-  list(categories = categories, total = total, countries = unname(geo_names[geo_codes]),
-       groups = unname(group_names), values = values,
+  countries <- unname(geo_names[geo_codes])
+  # The members of each group of countries, by its name: their positions among the
+  # countries (of those with data), and how many members it has
+  members <- lapply(country_groups, \(geo) {
+    positions <- match(country_names[geo], countries) - 1L
+    list(positions = as.list(positions[!is.na(positions)]), size = length(geo))
+  })
+  list(categories = categories, total = total, countries = countries,
+       groups = unname(group_names), members = members, values = values,
        # The same for the same columns, in whatever order
        values_id = paste0("country_values_", paste(columns, collapse = "_")))
 }
@@ -2468,7 +2478,7 @@ add_country_bars <- function(chart, ids, data, columns, axis_name, year, highlig
       axisNames = as.list(setNames(axis_name, columns)),
       names = as.list(setNames(named$name, named$label)),
       countries = as.list(data$countries), groups = as.list(data$groups),
-      valuesId = data$values_id, highlight = highlight
+      groupMembers = data$members, valuesId = data$values_id, highlight = highlight
     ))
 }
 
@@ -2867,7 +2877,8 @@ add_country_years <- function(chart, s, hook, compared, data) {
         mainId = s$ids$main, subId = s$ids$sub,
         columnId = if (length(s$columns) > 1) s$ids$var, columns = as.list(s$columns),
         axisNames = as.list(setNames(s$axis_name, s$columns)),
-        valuesId = s$data$values_id, countries = as.list(s$order$all),
+        valuesId = s$data$values_id, groupMembers = s$data$members,
+        countries = as.list(s$order$all),
         # The position of each of them among the countries of the data
         positions = as.list(match(s$order$all, s$data$countries) - 1L)
       ),
@@ -3376,7 +3387,8 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
       countries = as.list(countries),
       # The position of each country among the countries of `data`
       positions = as.list(match(countries, data$countries) - 1L),
-      valuesId = data$values_id, palette = as.list(chart_palette),
+      valuesId = data$values_id, groupMembers = data$members,
+      palette = as.list(chart_palette),
       unit = unit_suffix, digits = fraction_digits
     ))
 }
@@ -3535,7 +3547,8 @@ add_country_grouped_bars <- function(chart, s) {
       countries = as.list(s$countries),
       # The position of each country among the countries of `data`
       positions = as.list(match(s$countries, s$data$countries) - 1L),
-      valuesId = s$data$values_id, highlight = s$highlight,
+      valuesId = s$data$values_id, groupMembers = s$data$members,
+      highlight = s$highlight,
       highlightColor = highlight_color,
       palette = as.list(setdiff(chart_palette, highlight_color)),
       unit = s$unit_suffix, digits = s$fraction_digits
@@ -3851,7 +3864,8 @@ add_country_waterfall <- function(chart, ids, data, parts, columns, axis_names, 
         columns = as.list(columns),
         axisNames = as.list(setNames(axis_names[[contrast]], columns)),
         parts = as.list(parts$label), names = as.list(parts$name),
-        countries = as.list(data$countries), valuesId = data$values_id
+        countries = as.list(data$countries), valuesId = data$values_id,
+        groupMembers = data$members
       ),
       waterfall_hook_data(ids, columns, axis_names, unit, fraction_digits)
     ))

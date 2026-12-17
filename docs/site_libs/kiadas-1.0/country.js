@@ -72,6 +72,17 @@ kiadas.countryBars = function(el, x, data) {
   if (choice) choice.addEventListener('change', offer);
   offer();
   ready = true;
+
+  // The tooltip names a group of countries with how many of its members its bar is
+  // the average of (see kiadas.groupName())
+  var format = chart.getOption().tooltip[0].formatter;
+  chart.setOption({
+    tooltip: {
+      formatter: kiadas.lineTooltip(format.cfg, function(name) {
+        return kiadas.groupName(name, data.groupMembers, values()[year]);
+      })
+    }
+  });
 };
 
 // What the render hooks of the charts of the countries over the years share, those
@@ -187,12 +198,27 @@ kiadas.countryYears = function(el, data, draw) {
   }
   update();
 
+  // The tooltip names a group of countries with how many of its members its value in
+  // the hovered year is the average of and, comparing the values with another year,
+  // how many in that year, if not as many (see kiadas.groupName()). The year of a
+  // point is the first element of its data, or in a heatmap, the year of its row
+  var format = chart.getOption().tooltip[0].formatter;
+  format = kiadas.lineTooltip(format.cfg, function(name, p) {
+    var y = Array.isArray(p.value) ? p.value[0] : p.value.yearchr;
+    var display = comparison.display() || '', earlier, when;
+    if (display.indexOf('relative') === 0) {
+      earlier = byYear[comparison.baseYear()] || null;
+      when = 'a bázisévben';
+    } else if (display.indexOf('previous') === 0) {
+      earlier = byYear[String(Number(y) - 1)] || null;
+      when = 'az előző évben';
+    }
+    return kiadas.groupName(name, data.groupMembers, byYear[y], earlier, when);
+  });
   // In a chart that switches, or in a contrast chart, the values shown have their
   // own unit and decimals in the tooltip (see kiadas.modeTooltip())
-  if (data.modes || data.contrasts) {
-    var format = chart.getOption().tooltip[0].formatter;
-    chart.setOption({ tooltip: { formatter: kiadas.modeTooltip(format, current) } });
-  }
+  if (data.modes || data.contrasts) format = kiadas.modeTooltip(format, current);
+  chart.setOption({ tooltip: { formatter: format } });
 };
 
 // The render hook of add_country_lines()
@@ -419,14 +445,17 @@ kiadas.countryStacks = function(el, x, data) {
   offer();
   ready = true;
 
+  // A group of countries is named with how many of its members its value of the
+  // part is the average of (see kiadas.groupName())
   var format = kiadas.numberFormat(data.digits);
   chart.setOption({
     tooltip: {
       formatter: function(p) {
         if (p.value == null || p.value[1] == null) return '';
-        return p.name + ', ' + year + '<br>' + p.marker + ' ' + p.seriesName +
-          ': <b style="white-space: nowrap">' + format.format(p.value[1]) +
-          data.unit + '</b>';
+        var byYear = kiadas.json(data.valuesId)[p.seriesName][column()];
+        return kiadas.groupName(p.name, data.groupMembers, byYear[year]) + ', ' + year +
+          '<br>' + p.marker + ' ' + p.seriesName + ': <b style="white-space: nowrap">' +
+          format.format(p.value[1]) + data.unit + '</b>';
       }
     }
   });
@@ -594,7 +623,9 @@ kiadas.countryGroupedBars = function(el, x, data) {
   offer();
   ready = true;
 
-  // The hovered group: the part and the year, then each country with a value
+  // The hovered group: the part and the year, then each country with a value, a
+  // group of countries named with how many of its members its value is the average
+  // of (see kiadas.groupName()), from the values of the part, by its name
   var format = kiadas.numberFormat(data.digits);
   chart.setOption({
     tooltip: {
@@ -603,9 +634,12 @@ kiadas.countryGroupedBars = function(el, x, data) {
           return p.value != null && p.value[1] != null;
         });
         if (!params.length) return '';
+        var label = parts().find(function(l) { return data.names[l] === params[0].name; });
+        var byYear = label ? kiadas.json(data.valuesId)[label][column()][year] : null;
         return params[0].name + ', ' + year + '<br>' + params.map(function(p) {
-          return p.marker + ' ' + p.seriesName + ': <b style="white-space: nowrap">' +
-            format.format(p.value[1]) + data.unit + '</b>';
+          return p.marker + ' ' + kiadas.groupName(p.seriesName, data.groupMembers, byYear) +
+            ': <b style="white-space: nowrap">' + format.format(p.value[1]) + data.unit +
+            '</b>';
         }).join('<br>');
       }
     }

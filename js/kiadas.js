@@ -581,8 +581,10 @@ window.kiadas = (function() {
     // and its value is that of the column its series plots: from a dataset, the
     // data of a point is its whole row as an object, not [x, y]. The formatter keeps
     // `cfg` (as its property cfg), so that modeTooltip() can make the same with
-    // another unit and decimals
-    lineTooltip: function(cfg) {
+    // another unit and decimals. With `rename`, a function of a name and its point,
+    // the title and the names are what it makes of them (as of a group of countries:
+    // see groupName()), which the formatter also keeps (as its property rename)
+    lineTooltip: function(cfg, rename) {
       var format = kiadas.numberFormat(cfg.digits);
       function at(p, path) {
         return path.split('.').reduce(function(o, key) { return o[key]; }, p);
@@ -590,17 +592,43 @@ window.kiadas = (function() {
       function value(p) {
         return cfg.value ? at(p, cfg.value) : p.value[p.dimensionNames[p.encode.y[0]]];
       }
+      function named(text, p) { return rename ? rename(text, p) : text; }
       var formatter = function(params) {
         params = [].concat(params).filter(function(p) { return value(p) != null; });
         if (!params.length) return '';
-        return at(params[0], cfg.title || 'name') + '<br>' + params.map(function(p) {
-          return p.marker + ' ' + at(p, cfg.label || 'seriesName') +
-            ': <b style="white-space: nowrap">' + format.format(Number(value(p))) +
-            cfg.unit + '</b>';
-        }).join('<br>');
+        return named(at(params[0], cfg.title || 'name'), params[0]) + '<br>' +
+          params.map(function(p) {
+            return p.marker + ' ' + named(at(p, cfg.label || 'seriesName'), p) +
+              ': <b style="white-space: nowrap">' + format.format(Number(value(p))) +
+              cfg.unit + '</b>';
+          }).join('<br>');
       };
       formatter.cfg = cfg;
+      formatter.rename = rename;
       return formatter;
+    },
+    // The name `name` of a country or, if `groups` has it, of a group of countries,
+    // then followed by how many of its members have a value in `values` (those of
+    // the countries of the data in a year, by their positions), of which its value
+    // there is the average, out of how many members it has: `groups` has, by the
+    // name of each group, the `positions` of its members among the countries of the
+    // data (of those with any data), and its `size` (see country_data() in charts.R).
+    // As "EU27 (26/27 ország)". With `earlier` (unless it's undefined), the values of
+    // the year that the value is compared with (null if there are none), called
+    // `when` (as "a bázisévben"), also how many of its members have a value there,
+    // unless as many
+    groupName: function(name, groups, values, earlier, when) {
+      var group = groups && groups[name];
+      if (!group) return name;
+      function count(v) {
+        return v ? group.positions.filter(function(i) { return v[i] != null; }).length : 0;
+      }
+      var n = count(values);
+      var text = name + ' (' + n + '/' + group.size + ' ország';
+      if (earlier !== undefined && count(earlier) !== n) {
+        text += ', ' + when + ' ' + count(earlier);
+      }
+      return text + ')';
     },
     // The formatter of the tooltip of a chart that switches between the values and
     // comparing them, from `format`, that of the values (made by lineTooltip()):
@@ -615,7 +643,7 @@ window.kiadas = (function() {
         if (d.digits == null) return format(params);
         var key = d.digits + '|' + d.unit;
         formatters[key] = formatters[key] || kiadas.lineTooltip(
-          Object.assign({}, format.cfg, { digits: d.digits, unit: d.unit })
+          Object.assign({}, format.cfg, { digits: d.digits, unit: d.unit }), format.rename
         );
         return formatters[key](params);
       };

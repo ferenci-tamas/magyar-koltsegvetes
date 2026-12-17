@@ -417,4 +417,12 @@ test_that("country_data() gives each country's value of each category, year and 
   expect_equal(checked$got, signif(checked$expected, 6), tolerance = 0)
   expect_identical(nrow(expected[!got, on = .(label, column, yearchr, geo)]), 0L,
                    label = "values left out")
+  # The members of each group of countries, by its name, at their positions among the
+  # countries, and how many it has (which the tooltips tell: see kiadas.groupName())
+  expect_named(data$members, names(h$country_groups))
+  for (g in names(h$country_groups)) {
+    expect_identical(data$members[[g]]$size, length(h$country_groups[[g]]))
+    expect_setequal(data$countries[unlist(data$members[[g]]$positions) + 1L],
+                    unname(h$country_names[h$country_groups[[g]]]))
+  }
 })
