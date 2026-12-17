@@ -1,6 +1,6 @@
 # data_prepare.R run again, on the snapshots it saved of its sources: it must make
 # exactly the saved data, so that these are up to date with the code, and nobody has
-# changed them by hand
+# changed them by hand; and the snapshots must be of what it asks for
 
 testthat::local_edition(3)
 
@@ -22,8 +22,10 @@ project_files_md5 <- function() {
 # read the snapshots (see above), and its outputs aren't written. (The copy keeps the
 # project's files safe even if something were.) A list of the environment it ran in
 # (`env`), the files it left in the copy besides its inputs (`written`), how many
-# downloads and outputs of each kind its code has (`calls`), and whether the files of
-# the project were the same after the run (`untouched`)
+# downloads and outputs of each kind its code has (`calls`), whether the files of the
+# project were the same after the run (`untouched`), and the downloads from Eurostat,
+# in their order, each with the id of its table (`id`) and the other arguments it was
+# asked for with (`args`, as its `filters`), whatever its snapshot is of
 run_data_prepare <- function() cached("data_prepare_run", {
   before <- project_files_md5()
   work <- tempfile("data-prepare-")
@@ -41,10 +43,12 @@ run_data_prepare <- function() cached("data_prepare_run", {
   code <- gsub("eurostat::get_eurostat(", ".snapshot_of(", code, fixed = TRUE)
   code <- gsub("openxlsx::write.xlsx(", ".no_output(", code, fixed = TRUE)
   env <- new.env(parent = globalenv())
+  env$.downloads <- list()
   env$.snapshot_of <- function(id, ...) {
     if (!id %in% names(eurostat_snapshots)) {
       stop("data_prepare.R downloads ", id, ", which the test has no snapshot of")
     }
+    env$.downloads <- c(env$.downloads, list(list(id = id, args = list(...))))
     readRDS(eurostat_snapshots[[id]])
   }
   env$url <- function(description, ...) {
@@ -57,7 +61,7 @@ run_data_prepare <- function() cached("data_prepare_run", {
   env$source <- function(file, ...) base::source(file, local = env, encoding = "UTF-8")
   withr::with_dir(work, eval(parse(text = code, encoding = "UTF-8"), envir = env))
   list(env = env, written = setdiff(list.files(work), inputs), calls = calls,
-       untouched = identical(before, project_files_md5()))
+       untouched = identical(before, project_files_md5()), downloads = env$.downloads)
 })
 
 # `dt` without the indices that data.table adds as it's subset, as these aren't data
@@ -89,18 +93,32 @@ test_that("data_prepare.R makes exactly the saved data from its snapshots", {
 })
 
 test_that("the snapshots are of what data_prepare.R asks Eurostat for", {
-  es <- snapshot("ESData")
-  expect_identical(unique(es$freq), "A")
-  expect_identical(unique(es$unit), "MIO_NAC")
-  expect_identical(unique(es$sector), "S13")
-  expect_identical(unique(es$na_item), "TE")
-  expect_setequal(unique(es$geo), member_states())
-  infl <- snapshot("InflData")
-  expect_identical(unique(infl$unit), "INX_A_AVG")
-  expect_identical(unique(infl$coicop), "CP00")
-  expect_setequal(unique(infl$geo), member_states())
-  nama <- snapshot("NAMA10Data")
-  expect_setequal(unique(nama$na_item), c("B1GQ", "P3_S13"))
-  expect_true(all(c("CP_MNAC", "CP_MEUR", "PD15_NAC") %in% nama$unit))
-  expect_setequal(unique(nama$geo), member_states())
+  # As run_data_prepare() reads the snapshots whatever the arguments of the
+  # downloads, a download asked for otherwise than its snapshot was made would still
+  # make the saved data. So the arguments it asks for now must be those of the
+  # snapshot: each table once, by the filters, which pick the values of the snapshot
+  downloads <- run_data_prepare()$downloads
+  ids <- vapply(downloads, `[[`, "", "id")
+  expect_setequal(ids, names(eurostat_snapshots))
+  expect_identical(anyDuplicated(ids), 0L, label = "the tables downloaded more than once")
+  for (download in downloads) {
+    snap <- snapshot(sub("\\.rds$", "", eurostat_snapshots[[download$id]]))
+    # Only the filters, and whether to cache, which doesn't change the data: another
+    # argument might (as how the codes or the times are given), so the snapshot would
+    # have to be made with it
+    expect_identical(setdiff(names(download$args), c("filters", "cache")), character(),
+                     label = paste0("the other arguments of the download of ", download$id))
+    filters <- download$args$filters
+    expect_gt(length(filters), 0)
+    for (dimension in names(filters)) {
+      expect_identical(
+        sort(unique(as.character(snap[[dimension]])), method = "radix"),
+        sort(unique(as.character(filters[[dimension]])), method = "radix"),
+        label = sprintf("the values of %s in the snapshot of %s", dimension, download$id),
+        expected.label = "those data_prepare.R asks for"
+      )
+    }
+  }
+  # nama_10_gdp isn't filtered by its units: those that data_prepare.R takes of it
+  expect_true(all(c("CP_MNAC", "CP_MEUR", "PD15_NAC") %in% snapshot("NAMA10Data")$unit))
 })
