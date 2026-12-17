@@ -40,9 +40,14 @@ test_that("the accrual-based data are Eurostat's, but for the subgroups filled i
 test_that("missing subgroups are 0 exactly where the others add up to their main group", {
   # fuggelek.qmd: where the subgroups that are there add up to their main group
   # anyway, the missing ones are 0, just not published. data_prepare.R takes them to
-  # add up if they're within 0.4 of it
+  # add up within the rounding of the figures, up to 0.5 for each of them and for the
+  # main group, as the tests below take the subgroups to add up
   sets <- eurostat_sets()[n_na > 0 & !is.na(main)]
-  sets[, adds_up := abs(main - sum) < 0.4]
+  sets[, `:=`(gap = abs(main - sum), tolerance = rounding_tolerance(n - n_na, 1))]
+  sets[, adds_up := gap <= tolerance]
+  # And none is near the bound, so that the decision doesn't hinge on the tolerance
+  expect_true(all(sets$gap <= sets$tolerance / 2 | sets$gap > 2 * sets$tolerance),
+              label = "every set clearly within, or clearly beyond, the rounding")
   es <- eurostat_raw()[cofog != "TOTAL" & nchar(cofog) == 6 & is.na(value),
                        .(geo, year, parent = substr(cofog, 1, 4), cofog)]
   missing <- sets[es, on = .(geo, year, parent), nomatch = 0]

@@ -70,6 +70,45 @@ test_that("aggregate_rows() also works the other way round, from COFOG codes", {
   expect_true(all(is.na(rows$cofog)))
 })
 
+test_that("aggregate_rows() leaves out, with a warning, the sums of which a part has no value", {
+  aggregate_rows <- project_code()$aggregate_rows
+  parts <- c("F01", "F15", "F09", "F10", "F11", "F12", "F13",
+             "F01.a", "F01.b", "F01.c", "F01.d", "F01.e")
+  toy <- rbind(
+    data.table(geo = "HU", year = 2020L, type = "actual", huncode = parts, cofog = NA_character_,
+               level = "x", value = 1),
+    # In 2021, F15 has no row, and F01.e no value
+    data.table(geo = "HU", year = 2021L, type = "actual", huncode = setdiff(parts, "F15"),
+               cofog = NA_character_, level = "x", value = c(rep(1, 10), NA))
+  )
+  expect_warning(
+    expect_warning(rows <- aggregate_rows(toy, from = "huncode"),
+                   "GF01 is left out where a part of it has no value: HU 2021 actual (F15)",
+                   fixed = TRUE),
+    "GF0104 is left out where a part of it has no value: HU 2021 actual (F01.e)", fixed = TRUE
+  )
+  setkey(rows, year, cofog)
+  expect_identical(rows[year == 2020, cofog], c("GF01", "GF0101", "GF0104", "GF04"))
+  # Of 2021, only the sums of which every part has a value, not those of the others
+  expect_identical(rows[year == 2021, cofog], c("GF0101", "GF04"))
+  expect_equal(rows[year == 2021, value], c(3, 5))
+})
+
+test_that("aggregate_rows() counts the cases it leaves out beyond the first five", {
+  aggregate_rows <- project_code()$aggregate_rows
+  cofog <- c(paste0("GF010", 1:6), "GF0301", "GF0305", "GF0306", paste0("GF090", 5:8))
+  # GF0306 has no value in the last 7 of 8 countries, so F03.b is left out there
+  toy <- data.table(geo = rep(c("AT", "BE", "BG", "CY", "CZ", "DE", "DK", "EE"), each = length(cofog)),
+                    year = 2020L, type = "actual_cofog", cofog = cofog,
+                    huncode = NA_character_, level = "x", value = 1)
+  toy[cofog == "GF0306" & geo != "AT", value := NA]
+  expect_warning(rows <- aggregate_rows(toy, from = "cofog"),
+                 "F03.b is left out where a part of it has no value: BE 2020 actual_cofog (GF0306); BG 2020 actual_cofog (GF0306); CY 2020 actual_cofog (GF0306); CZ 2020 actual_cofog (GF0306); DE 2020 actual_cofog (GF0306) and 2 more",
+                 fixed = TRUE)
+  expect_identical(rows[huncode == "F03.b", geo], "AT")
+  expect_identical(rows[huncode == "F01", .N], 8L)
+})
+
 test_that("aggregate_rows() stops if a part has no data at all", {
   aggregate_rows <- project_code()$aggregate_rows
   toy <- data.table(geo = "HU", year = 2020L, type = "actual",

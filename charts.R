@@ -54,6 +54,111 @@ total_label <- local({
 # propParent) are 100% for the main group as a whole; and the total has no main group
 total_var <- function(var) unname(var[var == "prop"])
 
+# The names of the y axis that kiadas.qmd gives the charts of the columns `columns` of
+# the data (in their order, whatever their names): those of the values of the columns
+# or, with `compared`, of their comparisons with the base year ("base"), with the
+# previous year ("previous") or with the year compared with ("year", as in a
+# year_waterfall_chart()), by their ratios or, with `difference = TRUE`, by their
+# differences. With `contrast = TRUE`, those of Hungary's values contrasted with those
+# of the country it's compared with (as in a country_contrast_chart()), by their ratios
+# or, with `difference = TRUE`, by their differences, or, with `compared`, of these
+# contrasts compared with the base year or with the previous year, by the same method.
+# Each name says what the values are, and then, in brackets, what they're measured in
+# or against, on a line of its own, as is the price index of the real values. The
+# phrases too long for that (the main group's share in the contrasts, the price index
+# of the government's consumption) are broken by hand, and the rest of the name runs
+# on from their lines
+axis_names <- function(columns, compared = NULL, difference = FALSE, contrast = FALSE) {
+  if (!is.null(compared) && !isTRUE(compared %in% c("base", "previous", "year"))) {
+    stop("`compared` must be \"base\", \"previous\" or \"year\"")
+  }
+  if (contrast && identical(compared, "year")) {
+    stop("The contrasts are compared only with the base year or with the previous year")
+  }
+  # Of the shares, what they're a percentage of, and what they're in proportion to
+  percent <- c(propgdp = "a GDP %-ában", prop = "az összes kiadás %-ában",
+               propParent = "a főcsoport kiadásainak %-ában")
+  relative <- c(propgdp = "a GDP arányában", prop = "az összes kiadás arányában",
+                propParent = "a főcsoport kiadásainak arányában")
+  # Of the real values, the price index that converts them, and the year of their
+  # prices (that of the price indices of data_prepare.R)
+  index <- c(valuedeflGDP = "GDP implicit árindex alapján",
+             valuedeflP3S13 = "kormányzat végső fogyasztási kiadásának implicit árindexe alapján",
+             valuedeflHICP = "fogyasztói árindex alapján")
+  prices <- "Kiadás 2025-ös Ft-ban"
+  # The phrases broken by hand: the main group's share in the contrasts, and the price
+  # index of the government's consumption, in the names of the real values and in
+  # those of their comparisons
+  broken_percent <- c(propParent = "a főcsoport kiadásainak\n%-ában")
+  broken_relative <- c(propParent = "a főcsoport kiadásainak\narányában")
+  broken_index <- c(valuedeflP3S13 = "kormányzat végső fogyasztási kiadásának\nimplicit árindexe alapján")
+  broken_compared_index <- c(
+    valuedeflP3S13 = "kormányzat végső\nfogyasztási kiadásának implicit árindexe\nalapján"
+  )
+  # What the values are compared with: a ratio is a multiple of it, and a difference a
+  # deviation from it
+  multiple <- c(base = "a bázisévi érték", previous = "az előző évi érték",
+                year = "az összehasonlítási évi érték")
+  from <- c(base = "a bázisévtől", previous = "az előző évtől",
+            year = "az összehasonlítási évtől")
+  vapply(unname(columns), \(column) {
+    if (column %in% names(percent) && !contrast) {
+      if (is.null(compared)) {
+        paste0("Kiadás [", percent[[column]], "]")
+      } else if (difference) {
+        paste0("Kiadás ", percent[[column]], "\n[eltérés ", from[[compared]], ", százalékpont]")
+      } else {
+        paste0("Kiadás ", relative[[column]], "\n[", multiple[[compared]], " többszörösében]")
+      }
+    } else if (column %in% names(percent)) {
+      long <- column %in% names(broken_relative)
+      rel <- if (long) broken_relative[[column]] else relative[[column]]
+      if (is.null(compared) && difference) {
+        paste0("Magyarország többlete ", percent[[column]],
+               "\n[eltérés az összehasonlítási alaptól, százalékpont]")
+      } else if (is.null(compared)) {
+        paste0("Magyarország kiadása ", rel, if (long) " " else "\n",
+               "[az összehasonlítási alap többszörösében]")
+      } else if (difference) {
+        paste0("Magyarország többlete ",
+               if (long) paste0(broken_percent[[column]], ", ") else paste0(percent[[column]], ",\n"),
+               "az összehasonlítási alaphoz képest\n[eltérés ", from[[compared]], ", százalékpont]")
+      } else {
+        paste0("Magyarország kiadása ", rel,
+               if (long) ", az összehasonlítási alap\ntöbbszörösében " else
+                 ",\naz összehasonlítási alap többszörösében\n",
+               "[", multiple[[compared]], " többszörösében]")
+      }
+    } else if (column %in% names(index) && !contrast) {
+      if (is.null(compared)) {
+        paste0(prices, " [Mrd Ft]\n(",
+               if (column %in% names(broken_index)) broken_index[[column]] else index[[column]], ")")
+      } else {
+        head <- if (difference) prices else "Kiadás reálértékben"
+        bracket <- if (difference) {
+          paste0("[eltérés ", from[[compared]], ", Mrd Ft]")
+        } else paste0("[", multiple[[compared]], " többszörösében]")
+        if (column %in% names(broken_compared_index)) {
+          paste0(head, " (", broken_compared_index[[column]], ") ", bracket)
+        } else paste0(head, "\n(", index[[column]], ")\n", bracket)
+      }
+    } else if (column == "value" && is.null(compared) && !contrast) {
+      "Kiadás [Mrd Ft]"
+    } else {
+      stop("No name of the axis for the column ", column, if (contrast) " contrasted",
+           if (!is.null(compared)) paste0(" compared (", compared, ")"))
+    }
+  }, "", USE.NAMES = FALSE)
+}
+
+# The names of the y axis of the charts that show both the ratios and the differences,
+# as the contrast and the waterfall charts take them (see axis_names(), which `...` go
+# to): a list of those of the ratios (`ratio`) and of the differences (`difference`)
+axis_names_by_measure <- function(...) {
+  list(ratio = axis_names(..., difference = FALSE),
+       difference = axis_names(..., difference = TRUE))
+}
+
 # The ids of the elements of JSON (see json_element()) that the page being knitted
 # already has
 json_embedded <- new.env()

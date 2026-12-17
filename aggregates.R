@@ -14,7 +14,10 @@ aggregates <- list(
 
 # The rows to add to `data` for the aggregates made of the codes in its column
 # `from` ("huncode" or "cofog"): for each country (geo), year (year) and
-# type (type), the sum of the parts, coded only in the other column
+# type (type), the sum of the parts, coded only in the other column. Only where every
+# part has a value: where some don't (as where a country doesn't report them all in a
+# year), the sum of the others would be only a part of the aggregate, so it has no row
+# there, and a warning tells where
 aggregate_rows <- function(data, from) {
   to <- setdiff(c("huncode", "cofog"), from)
   codes <- names(aggregates)[startsWith(names(aggregates), "GF") == (from == "huncode")]
@@ -23,7 +26,23 @@ aggregate_rows <- function(data, from) {
     # A misspelt code would otherwise just be left out of the sum
     absent <- setdiff(parts, data[[from]])
     if (length(absent) > 0) stop(code, ": no data for ", toString(absent))
-    rows <- data[get(from) %chin% parts, .(value = sum(value)), by = .(geo, year, type)]
+    # The sums on their own, so that data.table works them out with its own optimised
+    # sum(), as before: with get() in the same query, it would use R's, which may differ
+    # from it in the last digits
+    rows <- data[get(from) %chin% parts & !is.na(value), .(value = sum(value)),
+                 by = .(geo, year, type)]
+    gaps <- data[get(from) %chin% parts & !is.na(value),
+                 .(missing = toString(setdiff(parts, get(from)))), by = .(geo, year, type)]
+    rows[gaps, missing := i.missing, on = .(geo, year, type)]
+    incomplete <- rows[missing != ""]
+    if (nrow(incomplete) > 0) {
+      cases <- incomplete[, paste0(geo, " ", year, " ", type, " (", missing, ")")]
+      warning(code, " is left out where a part of it has no value: ",
+              paste(head(cases, 5), collapse = "; "),
+              if (length(cases) > 5) paste0(" and ", length(cases) - 5, " more"),
+              call. = FALSE)
+    }
+    rows <- rows[missing == ""][, missing := NULL]
     rows[, (c(to, from, "level")) := list(
       code, NA_character_, if (grepl("^G?F[0-9]{2}$", code)) "main_group" else "subgroup"
     )]

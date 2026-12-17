@@ -60,6 +60,34 @@ test_that("country_data() is the same whatever the order of the columns", {
                    h$country_values_dependency(b$values_id, b$values)$version)
 })
 
+test_that("axis_names() names each column's axis in its order, and refuses what it can't name", {
+  h <- helpers()
+  shares <- c("propgdp", "prop", "propParent")
+  # A name for each column, in their order, whatever the columns' own names
+  expect_identical(h$axis_names(c(x = "prop", y = "propgdp")),
+                   rev(h$axis_names(c("propgdp", "prop"))))
+  expect_length(h$axis_names(shares, "base", contrast = TRUE), 3)
+  # A comparison ends saying what it compares with, and how
+  expect_match(h$axis_names(shares, "base"), "\\[a bázisévi érték többszörösében\\]$")
+  expect_match(h$axis_names(shares, "previous", difference = TRUE),
+               "\\[eltérés az előző évtől, százalékpont\\]$")
+  expect_match(h$axis_names(shares, "year"), "\\[az összehasonlítási évi érték többszörösében\\]$")
+  expect_match(h$axis_names(c("valuedeflGDP", "valuedeflP3S13"), "base", difference = TRUE),
+               "\\[eltérés a bázisévtől, Mrd Ft\\]$")
+  # Both measures, as the contrast and the waterfall charts take them
+  both <- h$axis_names_by_measure(shares, "previous", contrast = TRUE)
+  expect_named(both, c("ratio", "difference"))
+  expect_identical(both$ratio, h$axis_names(shares, "previous", contrast = TRUE))
+  expect_identical(both$difference,
+                   h$axis_names(shares, "previous", difference = TRUE, contrast = TRUE))
+  # What it has no names for
+  expect_error(h$axis_names("value", "base"), "column value compared")
+  expect_error(h$axis_names("valuedeflGDP", contrast = TRUE), "column valuedeflGDP contrasted")
+  expect_error(h$axis_names("propgdp_typo"), "column propgdp_typo")
+  expect_error(h$axis_names(shares, "year", contrast = TRUE), "base year or with the previous")
+  expect_error(h$axis_names(shares, "next"), "`compared` must be")
+})
+
 test_that("unit_suffix_for() puts a space before a unit, but not before %", {
   h <- helpers()
   expect_identical(h$unit_suffix_for("%"), "%")

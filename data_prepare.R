@@ -66,10 +66,16 @@ ESData <- ESData[freq == "A" & unit == "MIO_NAC" & sector == "S13" & na_item == 
 ESData[, level := ifelse(nchar(cofog) == 4, "main_group", "subgroup")]
 ESData[, cofogParent := substring(cofog, 1, 4)]
 
+# Missing subgroups are 0 (just not published) where the others add up to their main
+# group anyway: within the rounding of the figures, which Eurostat rounds to 0.1 million
+# or (as all of Germany's and most of Hungary's) to 1 million, so each of them, the n
+# subgroups with a value and the main group, may be off by up to 0.5
 ESData <- merge(ESData,
-                merge(ESData[level == "subgroup", .(sum(value, na.rm = TRUE)), .(year, geo, cofogParent)],
+                merge(ESData[level == "subgroup",
+                             .(n = sum(!is.na(value)), subtotal = sum(value, na.rm = TRUE)),
+                             .(year, geo, cofogParent)],
                       ESData[level == "main_group"], by = c("year", "geo", "cofogParent"))[
-                        abs(value - V1) < 0.4, .(year, geo, cofogParent, ok = TRUE)],
+                        abs(value - subtotal) <= 0.5 * (n + 1), .(year, geo, cofogParent, ok = TRUE)],
                 by = c("year", "geo", "cofogParent"), all.x = TRUE)
 ESData[ok == TRUE & is.na(value), value := 0]
 ESData[, ok := NULL]

@@ -168,7 +168,7 @@ test_that("the pages quote the same prices of bread, and calculate with them rig
   ), "on the bread in kiadas.qmd")
   fuggelek <- sentence(page_text("fuggelek.qmd"), paste0(
     "a fehér kenyér kilogrammja (\\d+) forint volt átlagosan (\\d{4})-ben és (\\d+) forint (\\d{4})-ben, ",
-    "így e kenyeres adat alapján a változószám \\$(\\d+)/(\\d+) = (\\d+),\\\\!(\\d+)\\$, ",
+    "így e kenyeres adat alapján a váltószám \\$(\\d+)/(\\d+) = (\\d+),\\\\!(\\d+)\\$, ",
     "ez lesz ugyanis egyenértékű kenyérben: 1 (\\d{4})-ös forintból ugyanannyi kenyeret tudunk venni, ",
     "mint (\\d+),(\\d+) (\\d{4})-ös forintból"
   ), "on the bread in fuggelek.qmd")
