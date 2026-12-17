@@ -116,7 +116,7 @@ kiadas.columnChoice = function(el, x, data) {
   // changes the data (see kiadas.onFilter())
   function update(changed) {
     if (changed) kiadas.hideTip(chart);
-    var whole = !!main && (!main.value || main.value === 'Összesen');
+    var whole = !!main && (!main.value || main.value === 'Összes');
     var offered = inputs.filter(function(input) {
       var shown = !whole || data.parentColumns.indexOf(input.value) < 0;
       input.hidden = input.labels[0].hidden = !shown;
@@ -202,20 +202,20 @@ kiadas.chartLayout = function(el, x, data) {
 
   // The end of the title, for the choices of the filters (see add_chart_layout()),
   // by the names of the categories (see category_names in charts.R): of the main
-  // group and of the subgroup chosen (only the main group's for "Összesen"); with
+  // group and of the subgroup chosen (only the main group's for "Összes"); with
   // the radio buttons of the type of data as the second filter, of the main group,
-  // and the type chosen (only the type for "Összesen"); or without a second filter,
-  // of the main group alone ("" for "Összesen"). Undefined while a dropdown has no
+  // and the type chosen (only the type for "Összes"); or without a second filter,
+  // of the main group alone ("" for "Összes"). Undefined while a dropdown has no
   // category chosen, as before it's filled in
   function titleEnd() {
     var names = kiadas.json(data.namesId), group = names[main.value];
-    var whole = main.value === 'Összesen';
+    var whole = main.value === 'Összes';
     if (!second) return whole ? '' : group;
     if (second.tagName !== 'SELECT') {
       var type = kiadas.checked(second);
       return whole ? type : group && type && group + ', ' + type;
     }
-    if (second.value === 'Összesen') return group;
+    if (second.value === 'Összes') return group;
     var sub = names[second.value];
     return group && sub && group + ', ' + sub;
   }

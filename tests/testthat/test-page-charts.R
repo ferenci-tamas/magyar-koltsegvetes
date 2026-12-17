@@ -765,3 +765,102 @@ test_that("the categories that the page names by their labels exist", {
   shown <- unlist(lapply(page()$charts, \(chart) chart$args$shown))
   expect_true(all(shown %in% labels))
 })
+
+test_that("the charts asked to offer the total offer it first, as a whole, and the others don't", {
+  env <- page()$env
+  doc <- page_document()
+  total <- env$total_label
+  scripts <- trimws(xml2::xml_text(xml2::xml_find_all(doc, "//script")))
+  # The script of the page that has `text`, which must be a single one
+  script_with <- \(text) {
+    found <- scripts[grepl(text, scripts, fixed = TRUE)]
+    if (length(found) != 1) stop("Not a single script with ", text)
+    found
+  }
+  # The data of the element of JSON with the id `id`, and of the one whose id the script
+  # `script` gives after `key`
+  element <- \(id) {
+    jsonlite::fromJSON(xml2::xml_text(xml2::xml_find_first(doc, sprintf("//script[@id='%s']", id))),
+                       simplifyVector = FALSE)
+  }
+  element_of <- \(script, key) {
+    element(sub(sprintf('(?s).*%s: "([^"]+)".*', key), "\\1", script, perl = TRUE))
+  }
+  hu_total <- raw_data()[geo == "HU" & level == "total"]
+  # The titles name it by its name (see category_names in charts.R)
+  expect_identical(jsonlite::fromJSON(env$category_names$json)[[total]], unique(hu_total$name))
+  offering <- 0L
+  for (chart in page()$charts) {
+    prefix <- sub("_chart$", "", names(chart$widgets))
+    label <- paste("the total in", names(chart$widgets))
+    offers <- isTRUE(chart$args$total)
+    offering <- offering + offers
+    if (chart$fun == "category_chart") {
+      # Its main group dropdown, by the classification chosen (see
+      # filter_select_dependent() in charts.R)
+      main <- element_of(script_with(sprintf('id: "%s_main_group_filter"', prefix)), "choices")
+      offered <- unlist(main)
+      if (!offers) {
+        expect_false(total %in% offered, label = label)
+        next
+      }
+      # First in either classification, as a whole, without subgroups
+      expect_identical(unname(vapply(main, \(choices) choices[[1]], "")), rep(total, length(main)),
+                       label = label)
+      expect_identical(sum(offered == total), length(main), label = label)
+      sub <- element_of(script_with(sprintf('id: "%s_subgroup_filter"', prefix)), "choices")
+      for (k in names(main)) {
+        expect_identical(sub[[paste(k, total, sep = "\u001f")]], list("Összes"), label = label)
+      }
+      # Its rows of each type of data, which the chart draws as lines (see hu_values())
+      rows <- element(hook_data(chart$widgets[[1]], "kiadas.categoryData")[[1]]$rowsId)
+      expect_identical(lengths(rows$groups[[total]][levels(hu_total$typeLabel)]),
+                       c(table(as.character(hu_total$typeLabel))[levels(hu_total$typeLabel)]),
+                       label = label)
+    } else if (length(xml2::xml_find_all(doc, sprintf("//select[@id='%s_main_group']", prefix)))) {
+      # The main group dropdown of a chart of the countries (see country_filters())
+      offered <- xml2::xml_attr(xml2::xml_find_all(
+        doc, sprintf("//select[@id='%s_main_group']/option", prefix)
+      ), "value")
+      script <- script_with(sprintf('mainId: "%s_main_group"', prefix))
+      if (!offers) {
+        expect_false(total %in% offered, label = label)
+        expect_false(grepl("total:", script, fixed = TRUE), label = label)
+        next
+      }
+      expect_identical(offered[1], total, label = label)
+      expect_identical(sum(offered == total), 1L, label = label)
+      expect_identical(element_of(script, "subgroups")[[total]], list("Összes"), label = label)
+      # While it's chosen, the radio buttons don't offer the share of the total
+      # spending either (see kiadas.countryFilters() in js/filters.js)
+      columns <- unname(chart$args$var)
+      expect_true(grepl(sprintf("total: %s, totalColumns: %s",
+                                jsonlite::toJSON(total, auto_unbox = TRUE),
+                                jsonlite::toJSON(intersect(columns, "prop"))),
+                        script, fixed = TRUE), label = label)
+      # The bars name their series after it (see add_country_bars())
+      bars <- hook_data(chart$widgets[[1]], "kiadas.countryBars")
+      if (length(bars)) {
+        expect_identical(bars[[1]]$names[[total]], unique(hu_total$name), label = label)
+      }
+    } else {
+      expect_false(offers, label = label)
+    }
+  }
+  expect_gt(offering, 0)
+})
+
+test_that("only a chart of a single category can offer the total, and not its share of itself", {
+  h <- page()$env
+  expect_error(h$category_chart("value", "a", "Mrd Ft", stack = TRUE, total = TRUE),
+               "single category")
+  expect_error(h$category_chart("value", "a", "Mrd Ft", base_year = 2025, total = TRUE),
+               "single category")
+  for (column in c("prop", "propParent")) {
+    expect_error(h$category_chart(column, "a", "%", total = TRUE), "share", label = column)
+  }
+  expect_error(h$country_filters(list(main = "m", sub = "s", var = "v"),
+                                 h$country_data("prop")$categories, "Összes", "prop", NULL,
+                                 parts = TRUE, total = TRUE),
+               "parts of a whole")
+})

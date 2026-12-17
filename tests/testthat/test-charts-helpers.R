@@ -346,12 +346,12 @@ test_that("plan_actual_data() pairs each category's plan and actual spending by 
   expect_equal(flat(json$ratio), expected$ratio, tolerance = 1e-12)
   expect_equal(flat(json$difference), expected$difference, tolerance = 1e-12)
   expect_equal(flat(json$spending), expected$spending, tolerance = 1e-12)
-  # "Összesen" first, showing the main groups; a main group shows its subgroups, or
+  # "Összes" first, showing the main groups; a main group shows its subgroups, or
   # itself if it has none
-  expect_identical(data$choices$main[1], "Összesen")
+  expect_identical(data$choices$main[1], "Összes")
   shown <- \(choice) codes[unlist(data$shown[[choice]]) + 1L]
-  expect_setequal(shown("Összesen"), codes[nchar(codes) == 3])
-  for (choice in setdiff(names(data$shown), "Összesen")) {
+  expect_setequal(shown("Összes"), codes[nchar(codes) == 3])
+  for (choice in setdiff(names(data$shown), "Összes")) {
     code <- unique(long[label == choice, code])
     subgroups <- codes[startsWith(codes, paste0(code, "."))]
     expect_setequal(shown(choice), if (length(subgroups)) subgroups else code)
@@ -363,12 +363,15 @@ test_that("country_data() gives each country's value of each category, year and 
   h <- helpers()
   columns <- c("prop", "propgdp", "propParent")
   data <- h$country_data(columns)
-  rows <- raw_data()[type == "actual_cofog" & !is.na(cofog)]
+  # Of each category of COFOG, and of the total, which has no code
+  rows <- raw_data()[type == "actual_cofog" & (!is.na(cofog) | level == "total")]
   codes <- sort(unique(rows$geo))
   expect_identical(data$countries, unname(c(h$country_names, h$group_names)[codes]))
   expect_identical(data$groups, unname(h$group_names))
-  # Each main group before its subgroups
-  expect_identical(data$categories$code, sort(unique(rows$cofog)))
+  # Each main group before its subgroups, and the total apart, as a category of neither
+  expect_identical(data$categories$code, sort(unique(rows[!is.na(cofog), cofog])))
+  expect_identical(data$total, unique(rows[level == "total", .(label = as.character(nameLabel), name)]))
+  expect_identical(data$total$label, h$total_label)
   got <- rbindlist(lapply(names(data$values), \(label) {
     rbindlist(lapply(columns, \(column) {
       by_year <- data$values[[label]][[column]]

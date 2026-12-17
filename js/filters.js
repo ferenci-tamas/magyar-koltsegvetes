@@ -73,6 +73,9 @@ kiadas.filterRadioDependent = function(cfg) {
 // The script of country_filters()
 kiadas.countryFilters = function(cfg) {
   var subgroups = kiadas.json(cfg.subgroups), parentColumns = cfg.parentColumns;
+  // The label of the total spending, if the main group dropdown offers it, and the
+  // columns relative to it, which aren't offered for it either
+  var total = cfg.total, totalColumns = cfg.totalColumns || [];
   var main = document.getElementById(cfg.mainId), sub = cfg.hasSub && document.getElementById(cfg.subId);
   // The dropdown that the buttons follow, the last one
   var last = sub || main;
@@ -89,16 +92,20 @@ kiadas.countryFilters = function(cfg) {
   }
 
   function offer() {
-    var whole = !last.value || last.value === 'Összesen';
+    var whole = !last.value || last.value === 'Összes';
+    var isTotal = total != null && main.value === total;
     var offered = inputs.filter(function(input) {
-      var shown = !whole || parentColumns.indexOf(input.value) < 0;
+      var shown = (!whole || parentColumns.indexOf(input.value) < 0) &&
+        (!isTotal || totalColumns.indexOf(input.value) < 0);
       input.hidden = input.labels[0].hidden = !shown;
       return shown;
     });
     (offered.find(function(input) { return input.value === chosen; }) ||
       offered[0]).checked = true;
-    // The div around the buttons, so that they leave no gap in the row
-    choice.parentElement.hidden = offered.length < 2;
+    // The div around the buttons, so that they leave no gap in the row, while they
+    // offer only one column; but not for the total, so that they still tell which
+    // column the chart shows, as the others aren't offered for it
+    choice.parentElement.hidden = offered.length < 2 && !isTotal;
   }
 
   if (choice) {

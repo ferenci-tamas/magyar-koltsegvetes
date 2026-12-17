@@ -114,9 +114,16 @@ test_that("each category is named, and labelled with its codes in both classific
                    cofog_names$cofogMagyar[match(rd[is.na(huncode), fcoalesce(cofog, "TOTAL")],
                                                  cofog_names$cofog)])
   # Each label names the category, and its code in each classification: the code
-  # itself, else the sum it's made of in the other, else a dash
-  expected <- rd[, paste0(name, " (Magyar: ", code$code_label(huncode, cofog), ", COFOG: ",
-                          code$code_label(cofog, huncode), ")")]
+  # itself, else the sum it's made of in the other, else a dash. The total has no
+  # code, so its label names the main groups it's the sum of in each: all of them, the
+  # 16 Hungarian and the 10 of COFOG (see test-data-hungarian.R and test-data-eurostat.R)
+  totals <- c(huncode = code$sum_label(sprintf("F%02d", 1:16)),
+              cofog = code$sum_label(sprintf("GF%02d", 1:10)))
+  expect_identical(unname(totals), c("F01\u2013F16", "GF01\u2013GF10"))
+  expected <- rd[, paste0(
+    name, " (Magyar: ", fifelse(level == "total", totals[["huncode"]], code$code_label(huncode, cofog)),
+    ", COFOG: ", fifelse(level == "total", totals[["cofog"]], code$code_label(cofog, huncode)), ")"
+  )]
   expect_identical(as.character(rd$nameLabel), expected)
   # One label for each pair of codes, and the other way round
   pairs <- unique(rd[, .(huncode, cofog, nameLabel)])

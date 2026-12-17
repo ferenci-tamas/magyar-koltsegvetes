@@ -641,6 +641,97 @@ test_that("waterfallFilters() hides the display while the ratios are chosen, kee
                    c("hidden: bars* waterfall", "bars waterfall*"))
 })
 
+test_that("countryFilters() offers neither the share of the total nor of a main group for the total", {
+  skip_if_not_installed("V8")
+  # The radio buttons of the columns at first and after each of `steps`, as in the test
+  # of waterfallFilters() above (the hidden ones in parentheses), with stand-ins for the
+  # main group dropdown, at first at `main`, which offers the total, the subgroup
+  # dropdown, which countryFilters() fills in, and the radio buttons, at first at
+  # `checked`: each step the control ('main', 'sub' or 'choice') and the value the reader
+  # chooses with it, which raises its change event
+  states <- \(main, checked, steps) js(
+    "(function(main, checked, steps) {
+       function listening(el) {
+         var listeners = [];
+         el.addEventListener = function(type, f) { listeners.push(f); };
+         el.dispatchEvent = function() { listeners.forEach(function(f) { f(); }); };
+         return el;
+       }
+       var current = checked;
+       var inputs = ['propgdp', 'prop', 'propParent'].map(function(value) {
+         var input = { value: value, hidden: false, labels: [{ hidden: false }] };
+         // Checking one unchecks the others, as in a group of radio buttons
+         Object.defineProperty(input, 'checked', {
+           get: function() { return current === value; },
+           set: function(on) { if (on) current = value; }
+         });
+         return input;
+       });
+       var els = {
+         main: listening({ value: main }),
+         sub: listening({ value: '', replaceChildren: function() {
+           this.value = arguments[0].value;
+         } }),
+         choice: listening({
+           parentElement: { hidden: false },
+           querySelector: function() {
+             return inputs.find(function(input) { return input.checked; }) || null;
+           },
+           querySelectorAll: function() { return inputs; }
+         })
+       };
+       function state() {
+         return (els.choice.parentElement.hidden ? 'hidden: ' : '') +
+           inputs.map(function(input) {
+             return (input.hidden ? '(' + input.value + ')' : input.value) +
+               (input.checked ? '*' : '');
+           }).join(' ');
+       }
+       kiadas.provide('test_subgroups', {
+         'Mindösszesen': ['Összes'], 'A': ['Összes', 'A1'], 'B': ['Összes']
+       });
+       document.getElementById = function(id) { return els[id] || null; };
+       window.Option = function(text, value) { this.text = text; this.value = value; };
+       window.Event = function(type) { this.type = type; };
+       try {
+         kiadas.countryFilters({
+           subgroups: 'test_subgroups', parentColumns: ['propParent'], mainId: 'main',
+           hasSub: true, subId: 'sub', choiceId: 'choice', total: 'Mindösszesen',
+           totalColumns: ['prop']
+         });
+         var states = [state()];
+         steps.forEach(function(step) {
+           if (step[0] === 'choice') {
+             inputs.find(function(input) { return input.value === step[1]; }).checked = true;
+           } else {
+             els[step[0]].value = step[1];
+           }
+           els[step[0]].dispatchEvent();
+           states.push(state());
+         });
+         return states;
+       } finally {
+         delete document.getElementById;
+         delete window.Option;
+         delete window.Event;
+       }
+     })(%s, %s, %s)", main, checked, I(steps))
+  # For the total, only the share of the GDP is offered, but the buttons are still shown,
+  # so that they tell what the chart shows; and the column chosen is checked again once
+  # a category is chosen that it's offered for
+  expect_identical(
+    states("A", "prop",
+           list(c("main", "Mindösszesen"), c("main", "A"), c("sub", "A1"),
+                c("choice", "propParent"), c("main", "Mindösszesen"), c("main", "B"))),
+    c("propgdp prop* (propParent)", "propgdp* (prop) (propParent)",
+      "propgdp prop* (propParent)", "propgdp prop* propParent", "propgdp prop propParent*",
+      "propgdp* (prop) (propParent)", "propgdp* prop (propParent)")
+  )
+  # At once, as the page is read (as the browser may have restored the total)
+  expect_identical(states("Mindösszesen", "prop", list(c("main", "A"))),
+                   c("propgdp* (prop) (propParent)", "propgdp prop* (propParent)"))
+})
+
 # The data files of the download menu (kiadas.downloadFiles in js/download.js)
 
 # A table as the download menu gives it (see table() in kiadas.downloadMenu()): the

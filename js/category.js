@@ -57,10 +57,10 @@ kiadas.categoryData = function(el, x, data) {
 
   // The current choices of the controls that choose the rows: of the
   // classification, the type of data and the whole showing parts, else of the
-  // category (the main group itself if the subgroup dropdown is at "Összesen")
+  // category (the main group itself if the subgroup dropdown is at "Összes")
   function choices() {
     return parts ? [kiadas.checked(classification), kiadas.checked(type), main.value] :
-      [sub.value === 'Összesen' ? main.value : sub.value];
+      [sub.value === 'Összes' ? main.value : sub.value];
   }
 
   // The rows of the parts of the whole chosen (of the type chosen) that have any,

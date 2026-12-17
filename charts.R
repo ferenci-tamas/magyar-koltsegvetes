@@ -5,8 +5,8 @@
 # country_grouped_chart() and country_waterfall_chart()), and their helpers. They use
 # data.table, echarts4r, RawData, HURawData and CategoryPaths, and CountryTable and
 # country_groups (see countries.R), so kiadas.qmd sources this after attaching the
-# packages and defining the data (category_names, plan_actual_labels and
-# country_names below read HURawData and CountryTable as soon as this is sourced).
+# packages and defining the data (category_names, total_label, plan_actual_labels and
+# country_names below read the data and CountryTable as soon as this is sourced).
 # Their JavaScript is in the files of js/ (see kiadas_dependency)
 
 # The page's own JavaScript, the `kiadas` object that the charts and their filters
@@ -36,6 +36,23 @@ category_names <- local({
          auto_unbox = TRUE
        ))
 })
+
+# The label (nameLabel) of the total spending, the rows of the level "total" (see
+# data_prepare.R), which have no code in either classification. The charts of a single
+# category that offer it (with `total = TRUE`: see category_chart(), country_chart()
+# and country_lines_chart()) list it first in their main group dropdown, before the
+# main groups, and their subgroup dropdown then only offers "Összes", as it has no
+# parts there
+total_label <- local({
+  label <- unique(as.character(RawData[level == "total", nameLabel]))
+  if (length(label) != 1) stop("The data must have a single label of the total spending")
+  label
+})
+
+# The columns of `var` relative to the total spending (prop), which is 100% of itself
+# in every year, as the columns relative to the main group (named ...Parent, like
+# propParent) are 100% for the main group as a whole; and the total has no main group
+total_var <- function(var) unname(var[var == "prop"])
 
 # The ids of the elements of JSON (see json_element()) that the page being knitted
 # already has
@@ -75,7 +92,7 @@ shared_json <- function(json) {
 # whatever locale renders it. For the keys of the page's JSON, by which the browser
 # looks the groups up, so their order only shows in the page's source. The values are
 # marked as UTF-8 first, as sort(method = "radix") refuses those that aren't ASCII
-# otherwise, and R leaves the strings of the code (as "Összesen") unmarked, even where
+# otherwise, and R leaves the strings of the code (as "Összes") unmarked, even where
 # its native encoding is UTF-8
 split_sorted <- function(x, f) {
   f <- enc2utf8(as.character(f))
@@ -330,15 +347,15 @@ add_download_menu <- function(chart, unit, id, choice_id = NULL,
 # The filters and the chart of the column `var` of HURawData in "Eredmények", with
 # `axis_name` on the y axis and `unit` (unless it's "") after the values in the
 # tooltip. The chart has no title if `title` is NULL, else `title` followed by the
-# name of the chosen main group and, unless it's "Összesen", of the subgroup. If
+# name of the chosen main group and, unless it's "Összes", of the subgroup. If
 # `var` has several columns, the chart plots the one chosen with radio buttons
 # labelled `var_label`, which offer them by their names (the first one by
 # default), and `axis_name` may give a different name for each. With
 # `stack = TRUE`, the chart instead shows what the chosen main group is made of, as
-# the stacked areas of its subgroups (or, for "Összesen", of the main groups), for
+# the stacked areas of its subgroups (or, for "Összes", of the main groups), for
 # the type of data chosen with radio buttons in place of the subgroup dropdown,
 # which only offer the types of data that come in the chosen classification. The
-# title then names the main group (unless it's "Összesen") and the type, and the
+# title then names the main group (unless it's "Összes") and the type, and the
 # tooltip only shows the hovered area. With `parts = TRUE` (the default in the
 # modes below, which always show parts), the chart shows the same parts, with the
 # same controls, as lines, and the tooltip only shows the hovered line. With a
@@ -380,8 +397,13 @@ add_download_menu <- function(chart, unit, id, choice_id = NULL,
 # base year ("relative") or to the previous year ("previous").
 # Showing parts (in any mode), the columns of `var` relative to the main group
 # (named ...Parent, like propParent) are only offered when a main group is chosen,
-# not for "Összesen", and the radio buttons are hidden while they offer only one
-# column. With
+# not for "Összes", and the radio buttons are hidden while they offer only one
+# column. With `total = TRUE`, a chart of a single category (without parts) also
+# offers the total spending (see total_label): first in the main group dropdown of
+# either classification, with only "Összes" in the subgroup dropdown, and with a
+# line for each type of data, as a category of both classifications has. It's 100% of
+# the total spending and has no main group, so `var` can't then have the columns
+# relative to either (see total_var()). With
 # `download_axis_name = TRUE`, the downloadable CSV and Excel files start with a
 # line of the name of the y axis, which tells what the values are (e.g. which
 # column is plotted). Each call has its own element ids (made from `id`), so its
@@ -396,7 +418,7 @@ category_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
                            difference_axis_name = NULL, previous_axis_name = NULL,
                            previous_difference_axis_name = NULL, previous_title = title,
                            shown = NULL, parts = stack || heatmap || !is.null(base_year),
-                           display = c("value", "relative", "previous"),
+                           display = c("value", "relative", "previous"), total = FALSE,
                            id = paste0(var[[1]], if (stack) "_stack",
                                        if (parts && !stack && !heatmap &&
                                            is.null(base_year)) "_parts",
@@ -424,6 +446,15 @@ category_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
   if (switchable && !relative) {
     stop("Only a chart with a base year can switch between the values and their ratios")
   }
+  if (total && parts) {
+    stop("Only a chart of a single category can offer the total spending, which isn't ",
+         "a part of a whole")
+  }
+  # The total's share of itself (100% in every year) and of its main group (none)
+  if (total && length(c(total_var(var), var[endsWith(var, "Parent")]))) {
+    stop("A chart that offers the total spending can't plot its share of itself or of ",
+         "a main group")
+  }
   comparisons <- chart_comparisons(relative_axis_name, relative_title,
                                    difference_axis_name, previous_axis_name,
                                    previous_difference_axis_name, previous_title, display)
@@ -431,12 +462,12 @@ category_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
   # it switches, when it shows the values at first
   ratios <- relative && !switchable
   # Showing parts, the columns of `var` relative to the main group (named
-  # ...Parent, like propParent), which put each part of "Összesen" (a main group)
+  # ...Parent, like propParent), which put each part of "Összes" (a main group)
   # at 100%, so they're only offered when a main group is chosen
   parent_var <- if (parts) var[endsWith(var, "Parent")] else character()
   axis_name <- rep_len(axis_name, length(var))
   ids <- category_ids(id)
-  data <- category_data(var, parts, heatmap)
+  data <- category_data(var, parts, heatmap, total)
   # After the values, in the tooltip and in the description for screen readers
   unit_suffix <- unit_suffix_for(unit)
   # The decimals of the values there: the ratios to the base year need two
@@ -759,27 +790,35 @@ native_classification <- c(original_plan = "Magyar", actual = "Magyar",
 # spending (value), by which its rows are sized; the `years` of the x axis, all
 # those of HURawData; the `elements` of JSON that the page needs for them; and the
 # rows of the filters (`filter_paths`). Without parts, also the types of data
-# (`types`), each a series of the chart, and the filters are on CategoryPaths.
+# (`types`), each a series of the chart, and the filters are on CategoryPaths, with
+# `total = TRUE` after a path of the total spending (see total_label) in each
+# classification, which CategoryPaths leaves out, as the total has no code: it's
+# then a main group of its own, offered first, whose only subgroup is "Összes".
 # Showing parts (with `parts = TRUE`), the paths of the parts (`paths`, which the
-# filters are on, with "Összesen" first), the parts themselves (`parts`), which the
+# filters are on, with "Összes" first), the parts themselves (`parts`), which the
 # page has in the element of JSON with the id `parts_id`, and how many parts a whole
 # has at most, of a type of data (`slots`), as the chart draws each part shown in a
 # slot of its own (see add_category_data())
-category_data <- function(var, parts = FALSE, heatmap = FALSE) {
+category_data <- function(var, parts = FALSE, heatmap = FALSE, total = FALSE) {
   values <- hu_values(unique(c(unname(var), if (heatmap) "value")))
   years <- sort(unique(HURawData$yearchr), method = "radix")
   if (!parts) {
+    paths <- CategoryPaths
+    if (total) {
+      paths <- rbind(data.table(classification = unique(CategoryPaths$classification),
+                                main = total_label, sub = "Összes"),
+                     paths, fill = TRUE)
+    }
     return(list(values = values, years = years, elements = values$elements,
-                types = levels(droplevels(HURawData$typeLabel)),
-                filter_paths = CategoryPaths))
+                types = levels(droplevels(HURawData$typeLabel)), filter_paths = paths))
   }
   # A row of HURawData in both classifications (e.g. Egészségügy) is a part of a
   # different whole in each, so here a path is a row of HURawData in one
   # classification. The main group dropdown picks the whole: a main group, made up
-  # of its subgroups, or "Összesen", made up of the main groups. Each type of data
+  # of its subgroups, or "Összes", made up of the main groups. Each type of data
   # only appears in the classification it comes in (see native_classification)
   paths <- CategoryPaths[classification == native_classification[HURawData$type[key]], .(
-    classification, main = fifelse(sub == "Összesen", "Összesen", main),
+    classification, main = fifelse(sub == "Összes", "Összes", main),
     typeLabel = HURawData$typeLabel[key], nameLabel, code = node
   )]
   # A part for each category in each classification, in the order of the codes
@@ -797,8 +836,8 @@ category_data <- function(var, parts = FALSE, heatmap = FALSE) {
        slots = paths[, .(parts = uniqueN(code)), by = .(classification, typeLabel, main)][
          , max(parts)],
        elements = htmltools::tagList(values$elements, parts_json$element),
-       # "Összesen" first in the dropdown
-       filter_paths = paths[order(main != "Összesen")])
+       # "Összes" first in the dropdown
+       filter_paths = paths[order(main != "Összes")])
 }
 
 # The values of the columns `columns` of HURawData for the charts of the Hungarian
@@ -832,7 +871,7 @@ hu_values <- function(columns) {
 # the rows of HURawData that its controls pick (see category_data() for `data`): at
 # first, and again whenever they change, in the browser (see kiadas.categoryData() in
 # js/category.js). Without parts, the rows of the category chosen with the dropdowns
-# (the main group itself if the subgroup dropdown is at "Összesen"), a dataset for
+# (the main group itself if the subgroup dropdown is at "Összes"), a dataset for
 # each type of data; with parts, those of the parts of the whole chosen, of the type
 # of data chosen, each part in a slot of its own. The chart has as many slots as a
 # whole has parts at most (`slots` of category_data()), each with a dataset and its
@@ -989,7 +1028,7 @@ category_filters <- function(ids, paths, var, var_label, parent_var,
         # Showing parts, only the main groups with subgroups of the chosen type
         parent_id = if (parts) c(ids$classification, ids$type) else ids$classification,
         parent_group = if (parts) list(~classification, ~typeLabel) else ~classification,
-        selected = if (parts) "Összesen" else "Egészségügy (Magyar: F05, COFOG: GF07)",
+        selected = if (parts) "Összes" else "Egészségügy (Magyar: F05, COFOG: GF07)",
         compact = TRUE
       )
     ),
@@ -1002,13 +1041,13 @@ category_filters <- function(ids, paths, var, var_label, parent_var,
         group = ~sub,
         parent_id = c(ids$classification, ids$main),
         parent_group = list(~classification, ~main),
-        selected = "Összesen",
+        selected = "Összes",
         compact = TRUE
       )
     ),
     if (length(var) > 1 || switchable) filter_cell(
       # While the buttons offer only one column, as they may at first, for
-      # "Összesen" (see add_column_choice())
+      # "Összes" (see add_column_choice())
       hidden = if (length(setdiff(var, parent_var)) < 2) NA,
       radio_buttons(id = ids$var, label = var_label, choices = var, compact = TRUE)
     ),
@@ -1336,7 +1375,7 @@ add_chart_description <- function(chart, type, unit_suffix, fraction_digits,
 # With several columns in `var`, a category_chart() (see there) plots the one
 # chosen with its radio buttons (see category_ids() for `ids`), with its name in
 # `axis_name` on the y axis. `parent_var` are the columns relative to the main
-# group, which can't be chosen while it's "Összesen", showing `parts`. A heatmap
+# group, which can't be chosen while it's "Összes", showing `parts`. A heatmap
 # colours its cells by the chosen column. In a chart that switches between the
 # values and comparing them (see category_chart()), even with a single column, the
 # axis is named by `mode_axis_names` (by the key of each comparison, the names by
@@ -1347,7 +1386,7 @@ add_column_choice <- function(chart, ids, var, axis_name, parent_var, parts = FA
   if (length(var) > 1 || !is.null(mode_axis_names)) {
     # Plots the chosen column, with its axis name. Also run at the start, in case
     # the browser restored an earlier choice when reloading the page. Showing
-    # parts, while the main group dropdown is at "Összesen" (or empty), the buttons
+    # parts, while the main group dropdown is at "Összes" (or empty), the buttons
     # don't offer the columns relative to the main group: if one of those is chosen,
     # the first column offered is plotted (and checked)
     # instead, until a main group is chosen again. The buttons are hidden while
@@ -1450,11 +1489,11 @@ add_part_legend <- function(chart, shown = NULL) {
 # too wide for the room from there to the right edge of the chart (as on phones) are
 # broken at their spaces, and the plot moves down by the room for the lines added
 # (see fitName() in kiadas.chartLayout(), in js/layout.js). The title ends with the names of
-# the main group and of the subgroup chosen (only the main group's for "Összesen")
+# the main group and of the subgroup chosen (only the main group's for "Összes")
 # or, showing `parts`, with the name of the main group and the type of data chosen
-# (only the type for "Összesen"), as category_names has them. With
+# (only the type for "Összes"), as category_names has them. With
 # `second = FALSE`, as in a plan_actual_chart(), whose title only follows the main
-# group dropdown, the title only names the main group (unless it's "Összesen"). The
+# group dropdown, the title only names the main group (unless it's "Összes"). The
 # chart is also laid out again whenever the controls with the ids `watch_ids`
 # change, as they change the legend (as the radio buttons of the colouring of a
 # plan_actual_chart()), and whenever its data hook shows other rows (see
@@ -1546,7 +1585,7 @@ plan_actual_labels <- as.character(
 # The filters and the scatter plot of the planned (on the x axis) against the
 # actual (on the y axis) spending in "Eredmények", in the column `var` of HURawData,
 # with a point for each category in each year: for the main groups if the main
-# group dropdown is at "Összesen", else for the subgroups of the chosen main group
+# group dropdown is at "Összes", else for the subgroups of the chosen main group
 # or, if it has none, for the main group itself, coloured by category. Only the
 # Hungarian classification has both types of data (COFOG's data are all actual),
 # and only the years with both count. The dashed line marks where the actual
@@ -1559,7 +1598,7 @@ plan_actual_labels <- as.character(
 # isn't positive are left out. Further radio buttons colour the points by category
 # (at first) or by year (see add_plan_actual_colors()). The chart has no title if
 # `title` is NULL, else `title` followed by the name of the chosen main group
-# (unless it's "Összesen").
+# (unless it's "Összes").
 # As in category_chart(), each call has its own element ids (made from `id`), and
 # the chart is only drawn once it comes near the viewport, starting from the
 # choices of its controls. The helpers below and those of category_chart() make its
@@ -1631,7 +1670,7 @@ plan_actual_chart <- function(axis_name, unit, title = NULL, var = "value",
 # column `var` of HURawData, rounded (see round_for_chart()), of the Hungarian
 # categories with both a plan and an actual value in some year: the `categories`, in
 # the order of their codes, with their main groups (`main`, as in category_data():
-# "Összesen" for the main groups), their `nameLabel` and `code`; the `years` from
+# "Összes" for the main groups), their `nameLabel` and `code`; the `years` from
 # the first to the last with both for any category, and those with both for some
 # category (`point_years`); in an element of JSON (`element`, with the id
 # `values_id`), those `years`, the `codes` and the `labels` (their nameLabel) of the
@@ -1644,13 +1683,13 @@ plan_actual_chart <- function(axis_name, unit, title = NULL, var = "value",
 # (by its position in `categories`, from 0: `k`), and the same as a list of the
 # positions by choice (`shown`); and the most categories a choice shows (`slots`),
 # as the charts draw each in a slot of its own (see add_plan_actual_data() and
-# add_category_heatmap()). "Összesen" shows the main groups, and a main group its
+# add_category_heatmap()). "Összes" shows the main groups, and a main group its
 # subgroups or, if it has none, itself
 plan_actual_data <- function(var) {
   types <- c(original_plan = "plan", actual = "actual")
   long <- CategoryPaths[
     classification == "Magyar" & HURawData$type[key] %chin% names(types), .(
-      main = fifelse(sub == "Összesen", "Összesen", main), nameLabel, code = node,
+      main = fifelse(sub == "Összes", "Összes", main), nameLabel, code = node,
       yearchr = HURawData$yearchr[key], type = unname(types[HURawData$type[key]]),
       value = HURawData[[var]][key]
     )
@@ -1684,13 +1723,13 @@ plan_actual_data <- function(var) {
          difference = by_category("difference"), spending = by_category("spending")),
     na = "null", digits = 16, use_signif = TRUE
   ))
-  # "Összesen" first in the dropdown, then the main groups in the order of their codes
+  # "Összes" first in the dropdown, then the main groups in the order of their codes
   categories[, k := .I - 1L]
   choices <- rbind(
     categories[, .(main, code, k)],
-    categories[main == "Összesen" & !as.character(nameLabel) %chin% categories$main,
+    categories[main == "Összes" & !as.character(nameLabel) %chin% categories$main,
                .(main = as.character(nameLabel), code, k)]
-  )[order(main != "Összesen", code)]
+  )[order(main != "Összes", code)]
   list(categories = categories, years = years,
        point_years = sort(unique(both$yearchr), method = "radix"),
        values_id = values$id, element = values$element, choices = choices,
@@ -1734,7 +1773,7 @@ add_plan_actual_data <- function(chart, ids, data, points = FALSE, log_value = N
 
 # The filters of a plan_actual_chart() or a plan_actual_heatmap() (see there),
 # with the ids `ids` (see there), in a row (see filter_row()): the main group
-# dropdown, on the rows of `choices` (see plan_actual_data()), at "Összesen" at
+# dropdown, on the rows of `choices` (see plan_actual_data()), at "Összes" at
 # first, followed by the radio buttons in `...` (leaving out NULLs)
 plan_actual_filters <- function(ids, choices, ...) {
   filter_row(
@@ -1745,7 +1784,7 @@ plan_actual_filters <- function(ids, choices, ...) {
         label = "Főcsoport:",
         data = choices,
         group = ~main,
-        selected = "Összesen",
+        selected = "Összes",
         compact = TRUE
       )
     ),
@@ -1833,7 +1872,7 @@ add_plan_actual_colors <- function(chart, ids, years) {
 # The filters and the heatmap of how much the actual spending in "Eredmények", in
 # the column `var` of HURawData, deviated from the plan over the years, as the
 # heatmap of category_chart() (see add_category_heatmap()): a row for each
-# category, for the main groups if the main group dropdown is at "Összesen", else
+# category, for the main groups if the main group dropdown is at "Összes", else
 # for the subgroups of the chosen main group or, if it has none, for the main group
 # itself, labelled by its code (and named in full in the legend and the tooltip),
 # and a column for each year. The cells are coloured by one of `metrics`, chosen
@@ -1851,7 +1890,7 @@ add_plan_actual_colors <- function(chart, ids, years) {
 # Hungarian classification has both types of data, and a year without both leaves
 # the cell empty (as 2002, without a plan). The chart has no title if `title` is
 # NULL, else `title` followed by the name of the chosen main group (unless it's
-# "Összesen"). As in category_chart(), each call has its own element ids (made from
+# "Összes"). As in category_chart(), each call has its own element ids (made from
 # `id`), and the chart is only drawn once it comes near the viewport
 plan_actual_heatmap <- function(axis_name, unit, title = NULL, var = "value",
                                 metrics = c("Hányados" = "ratio",
@@ -1980,25 +2019,30 @@ country_block <- function(controls, chart, ids, data, unit, var,
 # right, with `axis_name` on the y axis and `unit` (unless it's "") after the values
 # in the tooltip. The category is chosen with two dropdowns, as in category_chart():
 # one of the main groups (at first Egészségügy) and one of its subgroups, after
-# "Összesen" for the main group as a whole (at first), and the year with a slider,
+# "Összes" for the main group as a whole (at first), and the year with a slider,
 # among the years with data for the category (at first the last one with data for
 # the most countries, as the latest years may only have data for a few). If `var`
 # has several columns, the chart plots the one chosen with radio buttons labelled
 # `var_label`, which offer them by their names (the first one at first), and
 # `axis_name` may give a different name for each. The columns relative to the main
 # group (named ...Parent, like propParent) are only offered while a subgroup is
-# chosen, not for "Összesen" (see country_filters()). With `unit = "%"`, the y axis
+# chosen, not for "Összes" (see country_filters()). With `total = TRUE`, the main
+# group dropdown also offers the total spending (see total_label), first, for which
+# the columns relative to the total spending aren't offered either (see total_var()),
+# nor those relative to the main group, as it has none; but the radio buttons are
+# shown even if that leaves them a single column. With `unit = "%"`, the y axis
 # ends at 100 at most, unless a value shown is above it (see percent_axis_max()).
 # The bar of the country `highlight` (by its code; none if NULL) stands out in
 # another colour, with its name in bold, and those of the groups of countries are
 # grey. The chart has no title if `title` is NULL, else `title` followed by the
-# names of the main group and of the subgroup (unless it's "Összesen"), as in
+# names of the main group and of the subgroup (unless it's "Összes"), as in
 # category_chart(), and the year. As in category_chart(), each call has its own
 # element ids (made from `id`), and the chart is only drawn once it comes near the
 # viewport, then starting from the current choices of its controls. The helpers
 # below and those of category_chart() make its parts
 country_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
-                          highlight = "HU", id = paste0(var[[1]], "_country")) {
+                          highlight = "HU", total = FALSE,
+                          id = paste0(var[[1]], "_country")) {
   ids <- country_ids(id)
   columns <- unname(var)
   axis_name <- rep_len(axis_name, length(var))
@@ -2045,15 +2089,17 @@ country_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
     c(list(interval = 0, rotate = 90), highlight_axis_labels(highlight))
   )
   chart <- chart |>
-    add_country_bars(ids, data, columns, axis_name, year, highlight) |>
+    add_country_bars(ids, data, columns, axis_name, year, highlight, total) |>
     add_chart_description("Oszlopdiagram, az országok csökkenő sorrendben",
                           unit_suffix, fraction_digits) |>
     # The title names the chosen main group, subgroup and year. (category_names, which
-    # the title is made from as in a category_chart(), has the same COFOG categories)
+    # the title is made from as in a category_chart(), has the same COFOG categories,
+    # and the total)
     add_chart_layout(title, ids, year_label = "")
   
   country_block(
-    country_filters(ids, data$categories, category, var, var_label, years, year),
+    country_filters(ids, data$categories, category, var, var_label, years, year,
+                    total = total),
     chart, ids, data, unit, var
   )
 }
@@ -2062,9 +2108,11 @@ country_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
 # there) of the columns `columns` of RawData: the `categories` of COFOG, each main
 # group followed by its subgroups, with their codes (`code`), the codes of their main
 # groups (`main`), their labels (`label`, their nameLabel, as the dropdowns show
-# them) and their names (`name`); the Hungarian names of the `countries` with data,
-# including the groups of countries (see country_names and group_names), whose names
-# are also in `groups`; and their `values`, for each category (by label) and column
+# them) and their names (`name`); the `total` spending (see total_label), which has no
+# code, so it isn't among them, with its `label` and `name`; the Hungarian names of
+# the `countries` with data, including the groups of countries (see country_names and
+# group_names), whose names are also in `groups`; and their `values`, for each
+# category and for the total (by label) and column
 # (the columns sorted, so that the charts of the same columns make the same file,
 # whatever their order), in each year with data for any country (by year), in the
 # order of `countries`, NA where a country has none, which the page loads from a file
@@ -2081,16 +2129,17 @@ country_chart <- function(var, axis_name, unit, title = NULL, var_label = NULL,
 # years) inexact
 country_data <- function(columns) {
   columns <- sort(unique(columns), method = "radix")
-  rows <- RawData[type == "actual_cofog" & !is.na(cofog)]
+  rows <- RawData[type == "actual_cofog" & (!is.na(cofog) | level == "total")]
   geo_names <- c(country_names, group_names)
   # A country without a name would be shown as "NA"
   absent <- setdiff(rows$geo, names(geo_names))
   if (length(absent) > 0) stop("No name for the countries ", toString(absent))
   geo_codes <- sort(unique(rows$geo), method = "radix")
   rows[, `:=`(country = match(geo, geo_codes), label = as.character(nameLabel))]
-  categories <- unique(rows[, .(code = cofog, main = cofogParent, label, name)])
+  categories <- unique(rows[!is.na(cofog), .(code = cofog, main = cofogParent, label, name)])
   # A main group's code comes right before those of its subgroups
   setorder(categories, code)
+  total <- unique(rows[level == "total", .(label, name)])
   values <- lapply(split(rows, by = "label"), \(category) {
     by_year <- split(category, by = "yearchr", sorted = TRUE)
     setNames(lapply(columns, \(column) lapply(by_year, \(year) {
@@ -2099,7 +2148,7 @@ country_data <- function(columns) {
       values
     })), columns)
   })
-  list(categories = categories, countries = unname(geo_names[geo_codes]),
+  list(categories = categories, total = total, countries = unname(geo_names[geo_codes]),
        groups = unname(group_names), values = values,
        # The same for the same columns, in whatever order
        values_id = paste0("country_values_", paste(columns, collapse = "_")))
@@ -2137,7 +2186,7 @@ country_values_dependency <- function(id, values) {
 # The controls of a country_chart() (see there), with the ids `ids` (see there), in
 # a row (see filter_row()): the dropdown of the main groups of the
 # `categories` (see country_data()), at first at the one labelled `category`, and
-# that of the subgroups of the chosen one, after "Összesen" for the main group as a
+# that of the subgroups of the chosen one, after "Összes" for the main group as a
 # whole, which is chosen whenever the main group changes; the radio buttons of the
 # columns `var`, if there are several, labelled `var_label`, which only offer the
 # columns relative to the main group (named ...Parent, like propParent) while a
@@ -2146,9 +2195,13 @@ country_values_dependency <- function(id, values) {
 # `year` among `years`, which the chart takes over once it's drawn (see
 # add_country_bars()). With `parts = TRUE`, as in a country_stack_chart() or a
 # country_grouped_chart(), there's no subgroup dropdown: the main group dropdown
-# offers "Összesen" first, for the whole made up of the main groups, and the radio
+# offers "Összes" first, for the whole made up of the main groups, and the radio
 # buttons only offer the columns relative to the main group while a main group is
-# chosen. With a `contrast`, as in a
+# chosen. With `total = TRUE` (but not with `parts`), the main group dropdown offers
+# the total spending first (see total_label), whose only subgroup is "Összes", and
+# while it's chosen, the radio buttons don't offer the columns relative to the total
+# spending either (see total_var()), but they're shown even if they then offer only
+# one, so that they still tell which one the chart shows. With a `contrast`, as in a
 # country_contrast_chart() or a country_contrast_heatmap(), the radio buttons of the
 # columns are followed by those of the measure of the contrast, labelled
 # `contrast_label`: the ratios ("ratio",
@@ -2164,12 +2217,15 @@ country_values_dependency <- function(id, values) {
 country_filters <- function(ids, categories, category, var, var_label, years = NULL,
                             year = NULL, parts = FALSE, switchable = FALSE,
                             differences = FALSE, previous = FALSE, display = "value",
-                            contrast = NULL, contrast_label = NULL) {
-  # The choices of the subgroup dropdown, for each main group (by label)
+                            contrast = NULL, contrast_label = NULL, total = FALSE) {
+  if (total && parts) stop("A chart of the parts of a whole can't offer the total spending")
+  # The choices of the subgroup dropdown, for each main group (by label), after those
+  # of the total, if it's offered
   groups <- split(categories, by = "main")
-  subgroups <- setNames(
-    lapply(groups, \(group) c("Összesen", group[code != main, label])),
-    vapply(groups, \(group) group[code == main, label], "")
+  subgroups <- c(
+    if (total) setNames(list("Összes"), total_label),
+    setNames(lapply(groups, \(group) c("Összes", group[code != main, label])),
+             vapply(groups, \(group) group[code == main, label], ""))
   )
   # The columns relative to the main group, which are 100% for every country for
   # the main group as a whole
@@ -2186,7 +2242,7 @@ country_filters <- function(ids, categories, category, var, var_label, years = N
       htmltools::tags$select(
         id = ids$main, class = "form-select form-select-sm",
         # With `parts`, only the main groups made up of subgroups
-        lapply(if (parts) c("Összesen", names(subgroups)[lengths(subgroups) > 1]) else
+        lapply(if (parts) c("Összes", names(subgroups)[lengths(subgroups) > 1]) else
           names(subgroups), \(label) {
             htmltools::tags$option(value = label, selected = if (label == category) NA,
                                    label)
@@ -2201,7 +2257,7 @@ country_filters <- function(ids, categories, category, var, var_label, years = N
     ),
     if (length(var) > 1) filter_cell(
       # While the buttons offer only one column, as they may at first, for
-      # "Összesen" (see kiadas.countryFilters() in js/filters.js)
+      # "Összes" (see kiadas.countryFilters() in js/filters.js)
       hidden = if (length(setdiff(var, parent_var)) < 2) NA,
       radio_buttons(id = ids$var, label = var_label, choices = var, compact = TRUE)
     ),
@@ -2224,17 +2280,19 @@ country_filters <- function(ids, categories, category, var, var_label, years = N
     # change of the subgroup is what the chart follows (see add_country_bars()).
     # Whenever the subgroup changes, the radio buttons (if any) are updated first, as
     # the chart only starts listening once it's drawn: as in add_column_choice(),
-    # while the subgroup dropdown is at "Összesen", they don't offer the columns
+    # while the subgroup dropdown is at "Összes", they don't offer the columns
     # relative to the main group, and if one of those is chosen, the first column
     # offered is checked (and plotted) instead, until a subgroup is chosen again.
     # The buttons are hidden while they offer only one column. With `parts`, the
     # buttons follow the main group dropdown in the same way, at once, as the page
-    # is read. After the controls, which it uses
+    # is read. With `total`, while the total is chosen, they don't offer the columns
+    # relative to the total spending either, but they're shown even if they then offer
+    # only one. After the controls, which it uses
     shared_subgroups$element,
     htmltools::tags$script(htmltools::HTML(sprintf(
       "kiadas.countryFilters({
         subgroups: %s, parentColumns: %s, mainId: %s, hasSub: %s, subId: %s,
-        choiceId: %s
+        choiceId: %s%s
       });",
       jsonlite::toJSON(shared_subgroups$id, auto_unbox = TRUE),
       jsonlite::toJSON(parent_var),
@@ -2243,7 +2301,13 @@ country_filters <- function(ids, categories, category, var, var_label, years = N
       jsonlite::toJSON(!parts, auto_unbox = TRUE),
       jsonlite::toJSON(ids$sub, auto_unbox = TRUE),
       # No element has this id if there's only one column
-      jsonlite::toJSON(ids$var, auto_unbox = TRUE)
+      jsonlite::toJSON(ids$var, auto_unbox = TRUE),
+      # Only where the total is offered, so that the others' scripts stay as they were
+      if (total) {
+        sprintf(", total: %s, totalColumns: %s",
+                jsonlite::toJSON(total_label, auto_unbox = TRUE),
+                jsonlite::toJSON(total_var(var)))
+      } else ""
     )))
   )
 }
@@ -2272,7 +2336,7 @@ year_slider <- function(id, years, year, label = "Év: ") {
 # The bars of a country_chart() (see there), with the ids `ids` (see there), from
 # `data` (see country_data()): a bar for each country with a value for the category
 # chosen with the dropdowns (the main group itself if the subgroup dropdown is at
-# "Összesen"), in the column chosen with the radio buttons (or in the only one of
+# "Összes"), in the column chosen with the radio buttons (or in the only one of
 # `columns`), in the year chosen with the slider, sorted from the largest value to
 # the smallest (the ties by name). The y axis is named after the column, in
 # `axis_name`, and the series after the category and the year, which thus name the
@@ -2286,14 +2350,18 @@ year_slider <- function(id, years, year, label = "Év: ") {
 # year already updated (see add_chart_layout()). The bar of the country named
 # `highlight` (if any) is orange, the fourth colour of ECharts' palette, whose first
 # colours the bars of the other countries, and those of the groups of countries
-# (`groups` in `data`) are grey
-add_country_bars <- function(chart, ids, data, columns, axis_name, year, highlight) {
+# (`groups` in `data`) are grey. With `total = TRUE`, the dropdowns may also choose the
+# total spending (see country_filters())
+add_country_bars <- function(chart, ids, data, columns, axis_name, year, highlight,
+                             total = FALSE) {
+  # The names of the categories that the dropdowns choose from, by their labels
+  named <- rbind(if (total) data$total, data$categories[, .(label, name)])
   htmlwidgets::onRender(chart, "kiadas.countryBars",
     data = list(
       mainId = ids$main, subId = ids$sub, columnId = if (length(columns) > 1) ids$var,
       yearId = ids$base, year = year, columns = as.list(columns),
       axisNames = as.list(setNames(axis_name, columns)),
-      names = as.list(setNames(data$categories$name, data$categories$label)),
+      names = as.list(setNames(named$name, named$label)),
       countries = as.list(data$countries), groups = as.list(data$groups),
       valuesId = data$values_id, highlight = highlight
     ))
@@ -2337,7 +2405,8 @@ percent_axis_max <- function(unit, stacked = FALSE) {
 # y axis ends at 100 at most, unless a line switched on in the legend has a value
 # above it, as in country_chart(). The chart has no title if `title` is NULL, else
 # `title` followed by the names of the main group and of the subgroup (unless it's
-# "Összesen"), as in category_chart().
+# "Összes"), as in category_chart(). With `total = TRUE`, the main group dropdown
+# also offers the total spending, as in a country_chart() (see there).
 # With a `base_year` and `relative_axis_name`, the chart switches between the values
 # and comparing them, as a category_chart() does (see there), with radio buttons
 # ("Megjelenített érték"): at first it shows what `display` says, the values
@@ -2379,6 +2448,7 @@ country_lines_chart <- function(var, axis_name, unit, title = NULL, var_label = 
                                 previous_difference_axis_name = NULL,
                                 previous_title = title,
                                 display = c("value", "relative", "previous"),
+                                total = FALSE,
                                 id = paste0(var[[1]], "_country_lines",
                                             if (!is.null(relative_axis_name)) "_switch",
                                             if (!is.null(difference_axis_name)) {
@@ -2389,7 +2459,7 @@ country_lines_chart <- function(var, axis_name, unit, title = NULL, var_label = 
   s <- country_years_setup(var, axis_name, unit, highlight, shown, base_year,
                            relative_axis_name, relative_title, difference_axis_name,
                            previous_axis_name, previous_difference_axis_name,
-                           previous_title, display, id)
+                           previous_title, display, id, total = total)
   country_lines_block(s, title, var, var_label)
 }
 
@@ -2438,6 +2508,7 @@ country_contrast_chart <- function(var, axis_name, unit, title = NULL, var_label
                                    relative_title = title, previous_axis_name = NULL,
                                    previous_title = title,
                                    display = c("value", "relative", "previous"),
+                                   total = FALSE,
                                    id = paste0(var[[1]], "_country_contrast",
                                                if (!is.null(relative_axis_name)) {
                                                  "_switch"
@@ -2452,7 +2523,7 @@ country_contrast_chart <- function(var, axis_name, unit, title = NULL, var_label
   s <- country_years_setup(var, axis_name, unit, NULL, shown, base_year,
                            relative_axis_name, relative_title, NULL,
                            previous_axis_name, NULL, previous_title, display, id,
-                           reference = reference, contrast = contrast)
+                           reference = reference, contrast = contrast, total = total)
   country_lines_block(s, title, var, var_label, contrast_label = contrast_label)
 }
 
@@ -2531,8 +2602,9 @@ country_lines_block <- function(s, title, var, var_label, ...) {
 # NULL); and whether it switches between the values and comparing them
 # (`switchable`), the comparisons it offers then (`comparisons`, see
 # chart_comparisons()), whether by their differences as well (`differences`), and
-# with the previous year (`previous`), what it shows at first (`display`), and the
-# base year at first (`base_year`).
+# with the previous year (`previous`), what it shows at first (`display`), the
+# base year at first (`base_year`), and whether its main group dropdown offers the
+# total spending (`total`, see country_filters()).
 # With a `reference` (a country's code), as in a country_contrast_chart() or a
 # country_contrast_heatmap(), the chart shows the reference's values contrasted with
 # those of each other country, by the
@@ -2559,7 +2631,7 @@ country_years_setup <- function(var, axis_name, unit, highlight, first, base_yea
                                 relative_axis_name, relative_title,
                                 difference_axis_name, previous_axis_name,
                                 previous_difference_axis_name, previous_title, display,
-                                id, reference = NULL, contrast = NULL) {
+                                id, reference = NULL, contrast = NULL, total = FALSE) {
   # The chart switches between the values and comparing them, as a category_chart()
   switchable <- !is.null(relative_axis_name)
   if (switchable != !is.null(base_year)) {
@@ -2632,7 +2704,7 @@ country_years_setup <- function(var, axis_name, unit, highlight, first, base_yea
     switchable = switchable, comparisons = comparisons,
     differences = !is.null(difference_axis_name),
     previous = !is.null(previous_axis_name), display = display, base_year = base_year,
-    reference = reference, contrasts = contrasts, contrast = contrast
+    reference = reference, contrasts = contrasts, contrast = contrast, total = total
   )
 }
 
@@ -2641,7 +2713,7 @@ country_years_setup <- function(var, axis_name, unit, highlight, first, base_yea
 # what the lines of a country_lines_chart() and the cells of a country_heatmap()
 # share (see kiadas.countryYears() there), the values of the countries s$order$all
 # (in that order) for the category chosen with the dropdowns (the main group itself if
-# the subgroup dropdown is at "Összesen"), in the column chosen with the radio buttons
+# the subgroup dropdown is at "Összes"), in the column chosen with the radio buttons
 # (or in the only one of s$columns), over the years with a value for the category in
 # the column for any country, with the y axis named after the column, in s$axis_name.
 # In a chart that switches between the values and comparing them, the radio buttons
@@ -2733,7 +2805,7 @@ country_years_block <- function(s, chart, var, var_label, contrast_label = NULL,
                     var, var_label, switchable = s$switchable,
                     differences = s$differences, previous = s$previous,
                     display = s$display, contrast = s$contrast,
-                    contrast_label = contrast_label),
+                    contrast_label = contrast_label, total = s$total),
     chart, s$ids, s$data, s$unit, var, choice_id = choice_id,
     modes = if (is.null(s$contrasts)) downloads(s$comparisons, s$unit),
     contrasts = per_contrast(s$contrasts, \(k, difference) {
@@ -2789,7 +2861,8 @@ add_country_lines <- function(chart, s) {
 # none if NULL) is in bold, as in a country_chart(). The rows are as tall as those
 # of a category_chart() on average. The chart has no title if `title` is NULL, else
 # `title` followed by the names of the main group and of the subgroup (unless it's
-# "Összesen"), as in category_chart().
+# "Összes"), as in category_chart(). With `total = TRUE`, the main group dropdown
+# also offers the total spending, as in a country_chart() (see there).
 # With a `base_year` and `relative_axis_name`, the chart switches between the values
 # and comparing them, with the base year or (with `previous_axis_name`) with the
 # previous year, by their ratios or (with `difference_axis_name`) by their
@@ -2812,7 +2885,7 @@ country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL
                             relative_title = title, difference_axis_name = NULL,
                             previous_axis_name = NULL,
                             previous_difference_axis_name = NULL, previous_title = title,
-                            display = c("value", "relative", "previous"),
+                            display = c("value", "relative", "previous"), total = FALSE,
                             id = paste0(var[[1]], "_country_heatmap",
                                         if (!is.null(relative_axis_name)) "_switch",
                                         if (!is.null(difference_axis_name)) "_difference",
@@ -2821,7 +2894,7 @@ country_heatmap <- function(var, axis_name, unit, title = NULL, var_label = NULL
   s <- country_years_setup(var, axis_name, unit, highlight, top, base_year,
                            relative_axis_name, relative_title, difference_axis_name,
                            previous_axis_name, previous_difference_axis_name,
-                           previous_title, display, id)
+                           previous_title, display, id, total = total)
   country_heatmap_block(s, title, var, var_label)
 }
 
@@ -2857,6 +2930,7 @@ country_contrast_heatmap <- function(var, axis_name, unit, title = NULL, var_lab
                                      relative_title = title, previous_axis_name = NULL,
                                      previous_title = title,
                                      display = c("value", "relative", "previous"),
+                                     total = FALSE,
                                      id = paste0(var[[1]], "_country_contrast_heatmap",
                                                  if (!is.null(relative_axis_name)) {
                                                    "_switch"
@@ -2871,7 +2945,7 @@ country_contrast_heatmap <- function(var, axis_name, unit, title = NULL, var_lab
   s <- country_years_setup(var, axis_name, unit, NULL, top, base_year,
                            relative_axis_name, relative_title, NULL,
                            previous_axis_name, NULL, previous_title, display, id,
-                           reference = reference, contrast = contrast)
+                           reference = reference, contrast = contrast, total = total)
   country_heatmap_block(s, title, var, var_label, contrast_label = contrast_label)
 }
 
@@ -3020,7 +3094,7 @@ add_country_heatmap <- function(chart, s, sizes) {
 # in the column `var`: a column for each country (or group of countries: see
 # group_names) switched on in the legend of the countries, with the parts of the
 # whole chosen with a dropdown stacked in it (see add_country_stacks()): the main
-# groups of COFOG for "Összesen" (at first), else the subgroups of the chosen main
+# groups of COFOG for "Összes" (at first), else the subgroups of the chosen main
 # group. The year is chosen with a slider, as in country_chart() (at first the last
 # year with data for the most of the countries shown at first). If `var` has several
 # columns, the chart plots the one chosen with radio buttons labelled `var_label`,
@@ -3028,7 +3102,7 @@ add_country_heatmap <- function(chart, s, sizes) {
 # a different name for each (on the y axis); the columns relative to the main group
 # (named ...Parent, like propParent) only while a main group is chosen. So a column
 # adds up to 100% in the column relative to the whole whose parts it shows (prop for
-# "Összesen", propParent for a main group), but only to the whole's share in the
+# "Összes", propParent for a main group), but only to the whole's share in the
 # others (as of the GDP). `unit` (unless it's "") follows the values in the tooltip,
 # and with `unit = "%"`, the y axis ends at 100 at most, unless the columns reach
 # above it (see percent_axis_max()). Below the chart are two legends: that of the
@@ -3038,7 +3112,7 @@ add_country_heatmap <- function(chart, s, sizes) {
 # follow the same order. The name of the country `highlight` (by its code; none if
 # NULL) is in bold, in the legend and below its column, as in a country_chart(). The
 # chart has no title if `title` is NULL, else `title` followed by the name of the
-# main group (unless it's "Összesen") and the year. As in category_chart(), each call
+# main group (unless it's "Összes") and the year. As in category_chart(), each call
 # has its own element ids (made from `id`), and the chart is only drawn once it comes
 # near the viewport, then starting from the current choices of its controls. What it
 # shares with a country_grouped_chart() (country_parts_setup()), add_country_stacks(),
@@ -3109,7 +3183,7 @@ country_stack_chart <- function(var, axis_name, unit, title = NULL, var_label = 
     add_chart_layout(title, s$ids, second = FALSE, year_label = "")
   
   country_block(
-    country_filters(s$ids, s$data$categories, "Összesen", var, var_label, s$years,
+    country_filters(s$ids, s$data$categories, "Összes", var, var_label, s$years,
                     s$year, parts = TRUE),
     chart, s$ids, s$data, unit, var
   )
@@ -3129,7 +3203,7 @@ country_stack_chart <- function(var, axis_name, unit, title = NULL, var_label = 
 # country_order()), and those of the others, which the legend switches off at first
 # (`others`); the name of the country `highlight` (by its code; NULL if it's NULL);
 # the parts of each whole that the dropdown offers, by its choices (`parts`, their
-# labels), in the order of their codes: "Összesen" first, made up of the main groups,
+# labels), in the order of their codes: "Összes" first, made up of the main groups,
 # then each main group with subgroups, made up of them; and the years that the slider
 # offers at first (`years`), those with data for any of the countries shown at first,
 # for the main groups, in the first column, and the year it's at first (`year`), the
@@ -3142,14 +3216,14 @@ country_parts_setup <- function(var, axis_name, unit, highlight, shown, id) {
   categories <- data$categories
   mains <- categories[code == main]
   parts <- c(
-    list("Összesen" = mains$label),
+    list("Összes" = mains$label),
     setNames(lapply(mains$code, \(m) categories[main == m & code != m, label]),
              mains$label)
   )
   parts <- parts[lengths(parts) > 0]
   
   positions <- match(ordered$first, data$countries)
-  by_part <- lapply(data$values[parts[["Összesen"]]], `[[`, columns[[1]])
+  by_part <- lapply(data$values[parts[["Összes"]]], `[[`, columns[[1]])
   years <- sort(unique(unlist(lapply(by_part, names))), method = "radix")
   counts <- vapply(years, \(year) {
     has_value <- lapply(by_part, \(by_year) {
@@ -3206,7 +3280,7 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
 # up of in a year, as a country_stack_chart() shows it (see there, which describes the
 # controls, what they choose at first, the legend of the countries and the arguments),
 # but with the parts side by side rather than stacked: a group of bars for each part
-# of the whole chosen with the dropdown (the main groups of COFOG for "Összesen", at
+# of the whole chosen with the dropdown (the main groups of COFOG for "Összes", at
 # first, else the subgroups of the chosen main group), with a bar in it for each
 # country (or group of countries: see group_names) switched on in the legend of the
 # countries, in the order of that legend, each in a colour of its own (see
@@ -3224,7 +3298,7 @@ add_country_stacks <- function(chart, ids, data, parts, columns, axis_name, coun
 # percent_axis_max()). The names of the parts label the groups below the plot, out of
 # the way of the bars below 0, and the line of 0 is drawn across the plot instead, as
 # in a waterfall chart (see waterfall_frame()). The chart has no title if `title` is
-# NULL, else `title` followed by the name of the main group (unless it's "Összesen")
+# NULL, else `title` followed by the name of the main group (unless it's "Összes")
 # and the year, as in a country_stack_chart(). As in category_chart(), each call has
 # its own element ids (made from `id`), and the chart is only drawn once it comes near
 # the viewport, then starting from the current choices of its controls. What it shares
@@ -3313,7 +3387,7 @@ country_grouped_chart <- function(var, axis_name, unit, title = NULL, var_label 
     add_chart_layout(title, s$ids, second = FALSE, year_label = "")
   
   country_block(
-    country_filters(s$ids, s$data$categories, "Összesen", var, var_label, s$years,
+    country_filters(s$ids, s$data$categories, "Összes", var, var_label, s$years,
                     s$year, parts = TRUE),
     chart, s$ids, s$data, unit, var
   )

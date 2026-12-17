@@ -227,7 +227,7 @@ other_collations <- function(candidates = c("C", "Hungarian_Hungary.utf8", "hu_H
   # How a collation sorts: the order of words that C and Hungarian sort differently,
   # by case, accents and digraphs (as cs, a letter of its own in Hungarian)
   probe <- c("cs", "cz", "c", "d", "a", "Á", "b", "e", "é", "o", "ö", "ő", "Ország",
-             "Összesen", "p", "z", "Z", "1", "_")
+             "Összes", "p", "z", "Z", "1", "_")
   sorted <- \(collation) tryCatch(
     suppressWarnings(withr::with_collate(collation, paste(sort(probe), collapse = " "))),
     error = \(e) NA_character_

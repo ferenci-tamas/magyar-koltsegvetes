@@ -152,8 +152,17 @@ RawData <- merge(
                              , typeLabel := factor(typeLabel, levels = typeLabel)],
   by = "type", sort = FALSE)
 
-RawData[, nameLabel := paste0(name, " (Magyar: ", code_label(huncode, cofog),
-                              ", COFOG: ", code_label(cofog, huncode), ")")]
+total_codes <- c(
+  huncode = sum_label(unique(RawData[type != "actual_cofog" & level == "main_group" &
+                                       !is.na(huncode), huncode])),
+  cofog = sum_label(unique(RawData[type == "actual_cofog" & level == "main_group" &
+                                     !is.na(cofog), cofog]))
+)
+RawData[, nameLabel := paste0(
+  name,
+  " (Magyar: ", fifelse(level == "total", total_codes[["huncode"]], code_label(huncode, cofog)),
+  ", COFOG: ", fifelse(level == "total", total_codes[["cofog"]], code_label(cofog, huncode)), ")"
+)]
 RawData[, nameLabel := factor(nameLabel,
                               levels = unique(RawData[order(huncode, cofog)]$nameLabel))]
 

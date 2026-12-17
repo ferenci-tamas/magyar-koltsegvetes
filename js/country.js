@@ -21,7 +21,7 @@ kiadas.countryBars = function(el, x, data) {
   var year = data.year, offered = [], ready = false;
 
   // The label of the chosen category
-  function category() { return sub.value === 'Összesen' ? main.value : sub.value; }
+  function category() { return sub.value === 'Összes' ? main.value : sub.value; }
   function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
   // The values of the chosen category in the chosen column, by year
   function values() {
@@ -115,7 +115,7 @@ kiadas.countryYears = function(el, data, draw) {
   });
 
   // As in add_country_bars()
-  function category() { return sub.value === 'Összesen' ? main.value : sub.value; }
+  function category() { return sub.value === 'Összes' ? main.value : sub.value; }
   function column() { return choice ? kiadas.checked(choice) : data.columns[0]; }
 
   // What the chart shows (see kiadas.showView()): what the values are compared
